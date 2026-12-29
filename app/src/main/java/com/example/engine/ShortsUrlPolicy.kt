@@ -1,9 +1,9 @@
 package com.example.engine
 
-import android.net.Uri
 import android.webkit.CookieManager
 import com.example.data.DataSaverMode
 import com.example.data.GOOGLE_LOGIN_BASE_URL
+import java.net.URI
 import java.net.URLEncoder
 
 object ShortsUrlPolicy {
@@ -26,6 +26,7 @@ object ShortsUrlPolicy {
         "youtu.be",
     )
 
+    // Block only true ad/telemetry endpoints — never block YouTube player/feed APIs.
     private val blockedTrackerDomains = listOf(
         "doubleclick.net",
         "googlesyndication.com",
@@ -34,36 +35,33 @@ object ShortsUrlPolicy {
         "googletagmanager.com",
         "adservice.google.com",
         "pagead2.googlesyndication.com",
-        "static.doubleclick.net",
         "stats.g.doubleclick.net",
     )
 
     private val blockedTrackerPaths = listOf(
-        "/api/stats/atr",
-        "/api/stats/qoe",
-        "/api/stats/watchtime",
         "/api/stats/ads",
         "/pagead/",
         "/ptracking",
-        "/youtubei/v1/log_event",
-        "/generate_204",
-        "/log_interaction",
         "/pcs/activeview",
     )
 
-    private val heavyImageHosts = listOf(
+    private val heavyAvatarHosts = listOf(
         "yt3.ggpht.com",
         "yt3.googleusercontent.com",
-        "lh3.googleusercontent.com",
     )
 
-    fun extractShortId(url: String?): String? {
+    private fun parseHostAndPath(url: String?): Pair<String, String>? {
         if (url.isNullOrBlank()) return null
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-        val host = uri.host?.lowercase() ?: return null
+        val parsed = runCatching { URI(url) }.getOrNull() ?: return null
+        val host = parsed.host?.lowercase() ?: return null
+        val path = parsed.path.orEmpty()
+        return host to path
+    }
+
+    fun extractShortId(url: String?): String? {
+        val (host, path) = parseHostAndPath(url) ?: return null
         if (host !in youtubeHosts) return null
 
-        val path = uri.path ?: return null
         if (host == "youtu.be") {
             return path.trim('/').takeIf { it.length in 6..20 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
         }
@@ -77,26 +75,22 @@ object ShortsUrlPolicy {
     }
 
     fun isAuthUrl(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
+        val (host, _) = parseHostAndPath(url) ?: return false
         return authHosts.any { host == it || host.endsWith(".$it") }
     }
 
     fun isShortsOrRootUrl(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-        val host = uri.host?.lowercase() ?: return false
+        val (host, path) = parseHostAndPath(url) ?: return false
         if (host !in youtubeHosts) return false
-        val path = uri.path.orEmpty()
-        return path.startsWith("/shorts") || path.startsWith("/signin") || path.startsWith("/account")
+        return path.startsWith("/shorts") ||
+            path.startsWith("/hashtag/") ||
+            path.startsWith("/signin") ||
+            path.startsWith("/account")
     }
 
     fun isNonShortYouTubeContent(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-        val host = uri.host?.lowercase() ?: return false
+        val (host, path) = parseHostAndPath(url) ?: return false
         if (host !in youtubeHosts) return false
-        val path = uri.path.orEmpty()
         return path == "/" ||
             path.startsWith("/watch") ||
             path.startsWith("/feed") ||
@@ -114,6 +108,7 @@ object ShortsUrlPolicy {
 
     /**
      * Returns estimated KB saved if the request should be blocked, or 0L if allowed.
+     * Deliberately NEVER blocks googlevideo.com streams or /youtubei/ APIs so Shorts start fast.
      */
     fun shouldBlockRequest(
         url: String,
@@ -124,11 +119,11 @@ object ShortsUrlPolicy {
         if (isAuthFlow || mode == DataSaverMode.NORMAL) return 0L
         val lower = url.lowercase()
 
-        // Never block core authentication or video media streams
         if (
             lower.contains("accounts.google.") ||
             lower.contains("accounts.youtube.") ||
-            lower.contains("googlevideo.com/videoplayback") ||
+            lower.contains("googlevideo.com") ||
+            lower.contains("/youtubei/") ||
             lower.contains("consent.") ||
             lower.contains("myaccount.google.")
         ) {
@@ -141,13 +136,9 @@ object ShortsUrlPolicy {
         }
 
         if (mode == DataSaverMode.EXTREME) {
-            // In Extreme Data Saver mode, skip decorative avatars and heavy preview banners
-            if (heavyImageHosts.any { lower.contains(it) }) return 24L
-            if (lower.contains("i.ytimg.com/vi/") && (lower.contains("maxresdefault") || lower.contains("sddefault"))) {
-                return 68L
-            }
-            if (lower.contains("/youtubei/v1/browse") || lower.contains("/youtubei/v1/next")) {
-                return 32L
+            if (heavyAvatarHosts.any { lower.contains(it) }) return 18L
+            if (lower.contains("i.ytimg.com/vi/") && lower.contains("maxresdefault")) {
+                return 52L
             }
         }
 
@@ -164,8 +155,6 @@ object ShortsUrlPolicy {
     }
 
     fun cleanUserAgent(defaultUserAgent: String): String {
-        // Strip "; wv" marker so YouTube serves the lightweight modern mobile player cleanly
-        // and Google sign-in flows render correctly.
         return defaultUserAgent
             .replace("; wv", "")
             .replace(Regex("""Version/\d+\.\d+\s"""), "")

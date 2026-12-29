@@ -36,6 +36,14 @@ class GendevShortUnitTest {
         )
         assertEquals(0L, videoStream)
 
+        val youtubeiApi = ShortsUrlPolicy.shouldBlockRequest(
+            url = "https://m.youtube.com/youtubei/v1/next?prettyPrint=false",
+            mode = DataSaverMode.EXTREME,
+            blockTrackers = true,
+            isAuthFlow = false,
+        )
+        assertEquals(0L, youtubeiApi)
+
         val normalMode = ShortsUrlPolicy.shouldBlockRequest(
             url = "https://googleads.g.doubleclick.net/pagead/id",
             mode = DataSaverMode.NORMAL,
@@ -109,5 +117,24 @@ class GendevShortUnitTest {
         assertTrue(manual.rolloverTriggered)
         assertEquals(2, manual.batchNumber)
         assertEquals(0, manual.positionInBatch)
+    }
+
+    @Test
+    fun topicClassifier_distinguishesSkillAndFunnyShorts() {
+        val coding = com.example.engine.TopicClassifier.classify("Tips Coding Kotlin Cepat")
+        assertEquals(com.example.data.ShortCategory.CODING, coding)
+        assertTrue(coding.isSkill)
+
+        val funny = com.example.engine.TopicClassifier.classify("Kucing lucu bikin ngakak")
+        assertEquals(com.example.data.ShortCategory.LUCU, funny)
+        assertTrue(funny.isFunny)
+
+        val fromBreakUrl = com.example.engine.TopicClassifier.classify(
+            title = "Video acak",
+            url = "https://m.youtube.com/hashtag/shortslucu",
+        )
+        assertEquals(com.example.data.ShortCategory.LUCU, fromBreakUrl)
+
+        assertTrue(ShortsUrlPolicy.isShortsOrRootUrl("https://m.youtube.com/hashtag/shortslucu"))
     }
 }

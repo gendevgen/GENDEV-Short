@@ -3,7 +3,8 @@
 
     <!-- Navigation -->
     <string name="nav_shorts">Shorts</string>
-    <string name="nav_saved">Simpan</string>
+    <string name="nav_saved">Vault</string>
+    <string name="nav_focus">Fokus</string>
     <string name="nav_data_saver">Hemat</string>
     <string name="nav_account">Akun</string>
 
@@ -121,4 +122,64 @@
     <string name="cd_empty_shorts_art">Ilustrasi daftar Short kosong</string>
     <string name="cd_data_saver_icon">Ikon hemat data</string>
     <string name="cd_clear_search">Bersihkan pencarian</string>
+
+    <!-- Vault / Tangkap Inti -->
+    <string name="saved_tab_vault">Vault</string>
+    <string name="vault_capture_title">Tangkap Inti Short</string>
+    <string name="vault_capture_action">Tangkap</string>
+    <string name="vault_capture_save">Simpan ke Vault</string>
+    <string name="vault_capture_saved">Inti video tersimpan di Knowledge Vault</string>
+    <string name="vault_takeaway_1">Poin inti 1</string>
+    <string name="vault_takeaway_2">Poin inti 2 (opsional)</string>
+    <string name="vault_takeaway_3">Poin inti 3 (opsional)</string>
+    <string name="vault_checklist_hint">Langkah aksi (pisahkan per baris)</string>
+    <string name="vault_note_hint">Catatan singkat / momen penting…</string>
+    <string name="vault_empty_title">Knowledge Vault masih kosong</string>
+    <string name="vault_empty_desc">Ketuk tombol Tangkap saat menonton Short bermanfaat untuk mengubahnya jadi catatan 3 poin dan checklist aksi.</string>
+    <string name="vault_category_label">Kategori Topik</string>
+
+    <!-- Chrono-Recall -->
+    <string name="chrono_recall_action">Kembali ke Short Tadi</string>
+    <string name="chrono_last_watched">Chrono-Recall • Terakhir Ditonton</string>
+    <string name="chrono_resume_button">Lanjutkan</string>
+    <string name="chrono_empty_toast">Belum ada Short sebelumnya untuk dipanggil ulang.</string>
+
+    <!-- Fokus & Dopamine Loop + Eye-Pause -->
+    <string name="focus_title">Fokus &amp; Irama</string>
+    <string name="focus_subtitle">Belajar tetap utama, hiburan secukupnya.</string>
+    <string name="focus_balance_title">Keseimbangan Hari Ini</string>
+    <string name="focus_skill_label">Skill / Ilmu</string>
+    <string name="focus_funny_label">Short Lucu</string>
+    <string name="focus_other_label">Umum</string>
+    <string name="focus_ratio_title">Target Rasio Belajar</string>
+    <string name="focus_cooldown_title">Waktunya Jeda Singkat</string>
+    <string name="focus_cooldown_desc">Kamu sudah menonton beberapa Short hiburan beruntun atau skip terlalu cepat. Tarik napas sebentar atau kembali ke topik skill.</string>
+    <string name="focus_breath_action">Jeda Napas 30 Detik</string>
+    <string name="focus_funny_section_title">Bonus Istirahat: Short Lucu</string>
+    <string name="focus_funny_section_desc">Bukan tujuan utama — cocok sebagai penyegar singkat setelah sesi fokus agar tidak jenuh.</string>
+    <string name="focus_open_funny">Buka Short Lucu (Jeda)</string>
+    <string name="focus_back_main">Kembali ke Feed Utama</string>
+    <string name="eye_pause_title">Eye-Pause &amp; Auto-Sleep</string>
+    <string name="eye_pause_subtitle">Deteksi wajah offline via kamera depan (tanpa simpan/kirim foto). Otomatis jeda saat kamu menoleh atau ketiduran.</string>
+    <string name="eye_pause_toggle">Aktifkan Eye-Pause</string>
+    <string name="eye_pause_sleep_toggle">Auto-Sleep Layar Gelap</string>
+    <string name="eye_pause_sleep_desc">Redupkan layar otomatis bila wajah tidak terdeteksi selama 30 detik untuk hemat baterai OLED &amp; kuota.</string>
+    <string name="eye_pause_permission_needed">Izin kamera diperlukan agar Eye-Pause dapat mendeteksi perhatian secara offline.</string>
+    <string name="eye_pause_status_off">Nonaktif</string>
+    <string name="eye_pause_status_watching">Wajah terdeteksi — memutar</string>
+    <string name="eye_pause_status_away">Dijeda otomatis — wajah tidak terlihat</string>
+    <string name="eye_pause_status_sleeping">Mode Auto-Sleep aktif</string>
+
+    <!-- Finger Swipe & Hand-Wave Sensor -->
+    <string name="gesture_section_title">Sensor Usap Jari &amp; Tangan</string>
+    <string name="gesture_section_subtitle">Ganti Short lebih cepat dengan usapan jari di layar atau kibasan tangan di dekat sensor atas HP (tanpa izin tambahan).</string>
+    <string name="gesture_finger_toggle">Usap Jari ke Atas (Layar)</string>
+    <string name="gesture_finger_desc">Geser cepat ke atas untuk Short berikutnya, ke bawah untuk sebelumnya.</string>
+    <string name="gesture_air_wave_toggle">Sensor Usap Tangan (Proximity)</string>
+    <string name="gesture_air_wave_desc">1× usap tangan di atas sensor = Next Short • 2× usap cepat = Sebelumnya.</string>
+    <string name="gesture_air_wave_unavailable">Sensor proximity tidak tersedia di perangkat/emulator ini.</string>
+    <string name="gesture_feedback_next">Short berikutnya</string>
+    <string name="gesture_feedback_prev">Short sebelumnya</string>
+    <string name="gesture_feedback_wave_next">Usap tangan → Next Short</string>
+    <string name="gesture_feedback_wave_prev">Usap tangan 2× → Sebelumnya</string>
 </resources>

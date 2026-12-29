@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Context.gendevDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "gendev_short_prefs",
@@ -29,10 +32,29 @@ class PreferencesRepository(private val context: Context) {
         val PRELOAD_ENABLED = booleanPreferencesKey("preload_enabled")
         val PRELOAD_BATCH_SIZE = intPreferencesKey("preload_batch_size")
         val PRELOAD_WIFI_ONLY = booleanPreferencesKey("preload_wifi_only")
+        val EYE_PAUSE_ENABLED = booleanPreferencesKey("eye_pause_enabled")
+        val EYE_PAUSE_DELAY_SEC = intPreferencesKey("eye_pause_delay_sec")
+        val AUTO_SLEEP_ENABLED = booleanPreferencesKey("auto_sleep_enabled")
+        val FINGER_SWIPE_ENABLED = booleanPreferencesKey("finger_swipe_enabled")
+        val AIR_WAVE_ENABLED = booleanPreferencesKey("air_wave_enabled")
+        val FOCUS_RATIO_TARGET = stringPreferencesKey("focus_ratio_target")
+        val FUNNY_BREAK_LIMIT = intPreferencesKey("funny_break_limit")
+        val DAILY_DATE_KEY = stringPreferencesKey("daily_date_key")
+        val DAILY_SKILL_COUNT = intPreferencesKey("daily_skill_count")
+        val DAILY_FUNNY_COUNT = intPreferencesKey("daily_funny_count")
+        val DAILY_OTHER_COUNT = intPreferencesKey("daily_other_count")
+        val DAILY_FAST_SKIP_COUNT = intPreferencesKey("daily_fast_skip_count")
+        val DAILY_WATCH_SECONDS = longPreferencesKey("daily_watch_seconds")
+        val LAST_WATCHED_VIDEO_ID = stringPreferencesKey("last_watched_video_id")
+        val LAST_WATCHED_URL = stringPreferencesKey("last_watched_url")
+        val LAST_WATCHED_TITLE = stringPreferencesKey("last_watched_title")
+        val LAST_WATCHED_AT = longPreferencesKey("last_watched_at")
         val SELECTED_GOOGLE_EMAIL = stringPreferencesKey("selected_google_email")
         val TOTAL_BLOCKED = longPreferencesKey("total_blocked_all_time")
         val TOTAL_SAVED_KB = longPreferencesKey("total_saved_kb_all_time")
     }
+
+    private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     val preferences: Flow<UserPreferences> = context.gendevDataStore.data
         .catch { e ->
@@ -54,6 +76,25 @@ class PreferencesRepository(private val context: Context) {
                 preloadBatchSize = (prefs[Keys.PRELOAD_BATCH_SIZE] ?: DEFAULT_PRELOAD_BATCH_SIZE)
                     .coerceIn(3, 15),
                 preloadWifiOnly = prefs[Keys.PRELOAD_WIFI_ONLY] ?: false,
+                eyePauseEnabled = prefs[Keys.EYE_PAUSE_ENABLED] ?: false,
+                eyePauseDelaySec = (prefs[Keys.EYE_PAUSE_DELAY_SEC] ?: 3).coerceIn(2, 8),
+                autoSleepEnabled = prefs[Keys.AUTO_SLEEP_ENABLED] ?: true,
+                fingerSwipeEnabled = prefs[Keys.FINGER_SWIPE_ENABLED] ?: true,
+                airWaveEnabled = prefs[Keys.AIR_WAVE_ENABLED] ?: false,
+                focusRatioTarget = runCatching {
+                    FocusRatioTarget.valueOf(prefs[Keys.FOCUS_RATIO_TARGET] ?: FocusRatioTarget.FOCUSED.name)
+                }.getOrDefault(FocusRatioTarget.FOCUSED),
+                funnyBreakLimit = (prefs[Keys.FUNNY_BREAK_LIMIT] ?: 5).coerceIn(2, 15),
+                dailyDateKey = todayKey(),
+                dailySkillCount = if (prefs[Keys.DAILY_DATE_KEY] == todayKey()) prefs[Keys.DAILY_SKILL_COUNT] ?: 0 else 0,
+                dailyFunnyCount = if (prefs[Keys.DAILY_DATE_KEY] == todayKey()) prefs[Keys.DAILY_FUNNY_COUNT] ?: 0 else 0,
+                dailyOtherCount = if (prefs[Keys.DAILY_DATE_KEY] == todayKey()) prefs[Keys.DAILY_OTHER_COUNT] ?: 0 else 0,
+                dailyFastSkipCount = if (prefs[Keys.DAILY_DATE_KEY] == todayKey()) prefs[Keys.DAILY_FAST_SKIP_COUNT] ?: 0 else 0,
+                dailyWatchSeconds = if (prefs[Keys.DAILY_DATE_KEY] == todayKey()) prefs[Keys.DAILY_WATCH_SECONDS] ?: 0L else 0L,
+                lastWatchedVideoId = prefs[Keys.LAST_WATCHED_VIDEO_ID],
+                lastWatchedUrl = prefs[Keys.LAST_WATCHED_URL],
+                lastWatchedTitle = prefs[Keys.LAST_WATCHED_TITLE],
+                lastWatchedAt = prefs[Keys.LAST_WATCHED_AT] ?: 0L,
                 selectedGoogleEmail = prefs[Keys.SELECTED_GOOGLE_EMAIL],
                 totalBlockedAllTime = prefs[Keys.TOTAL_BLOCKED] ?: 0L,
                 totalSavedKbAllTime = prefs[Keys.TOTAL_SAVED_KB] ?: 0L,
@@ -90,6 +131,64 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPreloadWifiOnly(wifiOnly: Boolean) {
         context.gendevDataStore.edit { it[Keys.PRELOAD_WIFI_ONLY] = wifiOnly }
+    }
+
+    suspend fun setEyePauseEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.EYE_PAUSE_ENABLED] = enabled }
+    }
+
+    suspend fun setEyePauseDelaySec(seconds: Int) {
+        context.gendevDataStore.edit { it[Keys.EYE_PAUSE_DELAY_SEC] = seconds.coerceIn(2, 8) }
+    }
+
+    suspend fun setAutoSleepEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.AUTO_SLEEP_ENABLED] = enabled }
+    }
+
+    suspend fun setFingerSwipeEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.FINGER_SWIPE_ENABLED] = enabled }
+    }
+
+    suspend fun setAirWaveEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.AIR_WAVE_ENABLED] = enabled }
+    }
+
+    suspend fun setFocusRatioTarget(target: FocusRatioTarget) {
+        context.gendevDataStore.edit { it[Keys.FOCUS_RATIO_TARGET] = target.name }
+    }
+
+    suspend fun recordDailyShortWatch(
+        category: ShortCategory,
+        isFastSkip: Boolean,
+        elapsedSeconds: Long,
+    ) {
+        val today = todayKey()
+        context.gendevDataStore.edit { prefs ->
+            val sameDay = prefs[Keys.DAILY_DATE_KEY] == today
+            prefs[Keys.DAILY_DATE_KEY] = today
+            val baseSkill = if (sameDay) prefs[Keys.DAILY_SKILL_COUNT] ?: 0 else 0
+            val baseFunny = if (sameDay) prefs[Keys.DAILY_FUNNY_COUNT] ?: 0 else 0
+            val baseOther = if (sameDay) prefs[Keys.DAILY_OTHER_COUNT] ?: 0 else 0
+            val baseSkips = if (sameDay) prefs[Keys.DAILY_FAST_SKIP_COUNT] ?: 0 else 0
+            val baseSecs = if (sameDay) prefs[Keys.DAILY_WATCH_SECONDS] ?: 0L else 0L
+
+            when {
+                category.isSkill -> prefs[Keys.DAILY_SKILL_COUNT] = baseSkill + 1
+                category.isFunny -> prefs[Keys.DAILY_FUNNY_COUNT] = baseFunny + 1
+                else -> prefs[Keys.DAILY_OTHER_COUNT] = baseOther + 1
+            }
+            if (isFastSkip) prefs[Keys.DAILY_FAST_SKIP_COUNT] = baseSkips + 1
+            if (elapsedSeconds > 0L) prefs[Keys.DAILY_WATCH_SECONDS] = baseSecs + elapsedSeconds.coerceAtMost(300L)
+        }
+    }
+
+    suspend fun saveLastWatchedShort(videoId: String, url: String, title: String) {
+        context.gendevDataStore.edit { prefs ->
+            prefs[Keys.LAST_WATCHED_VIDEO_ID] = videoId
+            prefs[Keys.LAST_WATCHED_URL] = url
+            prefs[Keys.LAST_WATCHED_TITLE] = title
+            prefs[Keys.LAST_WATCHED_AT] = System.currentTimeMillis()
+        }
     }
 
     suspend fun setSelectedGoogleEmail(email: String?) {

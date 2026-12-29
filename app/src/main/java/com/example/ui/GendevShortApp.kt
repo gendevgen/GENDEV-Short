@@ -1,6 +1,8 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -16,13 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DataSaverOff
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,9 +40,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,11 +55,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AppDestination
+import com.example.data.EyeAttentionStatus
+import com.example.engine.EyePauseDetector
+import com.example.engine.HandWaveSensor
+import com.example.ui.components.CaptureKnowledgeSheet
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.DataSaverScreen
+import com.example.ui.screens.FocusScreen
 import com.example.ui.screens.SavedShortsScreen
 import com.example.ui.screens.ShortsPlayerScreen
 
@@ -75,9 +89,16 @@ private val appNavItems = listOf(
     NavItem(
         destination = AppDestination.SAVED,
         labelRes = R.string.nav_saved,
-        selectedIcon = Icons.Filled.Bookmark,
-        unselectedIcon = Icons.Outlined.BookmarkBorder,
+        selectedIcon = Icons.Filled.AutoAwesome,
+        unselectedIcon = Icons.Outlined.AutoAwesome,
         testTag = "nav_saved",
+    ),
+    NavItem(
+        destination = AppDestination.FOCUS,
+        labelRes = R.string.nav_focus,
+        selectedIcon = Icons.Filled.SelfImprovement,
+        unselectedIcon = Icons.Outlined.SelfImprovement,
+        testTag = "nav_focus",
     ),
     NavItem(
         destination = AppDestination.DATA_SAVER,
@@ -98,14 +119,85 @@ private val appNavItems = listOf(
 @Composable
 fun GendevShortApp(viewModel: MainViewModel) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val knowledgeNotes by viewModel.knowledgeNotes.collectAsStateWithLifecycle()
     val selectedDestination by viewModel.selectedDestination.collectAsStateWithLifecycle()
     val pendingExternalUrl by viewModel.pendingExternalVideoUrl.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    var showCaptureSheet by remember { mutableStateOf(false) }
+
+    // Manage offline CameraX Eye-Pause lifecycle cleanly
+    val eyePauseDetector = remember(context) {
+        EyePauseDetector(context = context, onStatusChanged = viewModel::onEyeStatusChanged)
+    }
+
+    LaunchedEffect(
+        preferences.eyePauseEnabled,
+        preferences.eyePauseDelaySec,
+        preferences.autoSleepEnabled,
+        selectedDestination,
+        session.isOnAuthPage,
+    ) {
+        eyePauseDetector.updateConfig(
+            delaySec = preferences.eyePauseDelaySec,
+            autoSleep = preferences.autoSleepEnabled,
+        )
+        val shouldRun = preferences.eyePauseEnabled &&
+            selectedDestination == AppDestination.SHORTS &&
+            !session.isOnAuthPage
+        if (shouldRun) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                eyePauseDetector.start(lifecycleOwner)
+            } else {
+                eyePauseDetector.stop()
+                viewModel.onEyeStatusChanged(EyeAttentionStatus.PERMISSION_DENIED)
+            }
+        } else {
+            eyePauseDetector.stop()
+        }
+    }
+
+    DisposableEffect(eyePauseDetector) {
+        onDispose { eyePauseDetector.stop() }
+    }
+
+    // Manage zero-permission hardware proximity Hand-Wave Sensor lifecycle
+    val handWaveSensor = remember(context) {
+        HandWaveSensor(
+            context = context,
+            onWaveNext = viewModel::onAirWaveNext,
+            onWavePrev = viewModel::onAirWavePrev,
+            onAvailabilityChanged = viewModel::onAirWaveAvailabilityChanged,
+        )
+    }
+
+    LaunchedEffect(handWaveSensor) {
+        viewModel.onAirWaveAvailabilityChanged(handWaveSensor.isAvailable)
+    }
+
+    LaunchedEffect(preferences.airWaveEnabled, selectedDestination, session.isOnAuthPage) {
+        val shouldListen = preferences.airWaveEnabled &&
+            selectedDestination == AppDestination.SHORTS &&
+            !session.isOnAuthPage
+        if (shouldListen) {
+            handWaveSensor.start()
+        } else {
+            handWaveSensor.stop()
+        }
+    }
+
+    DisposableEffect(handWaveSensor) {
+        onDispose { handWaveSensor.stop() }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { message ->
@@ -116,6 +208,25 @@ fun GendevShortApp(viewModel: MainViewModel) {
     // Secondary tabs return to Shorts on Back
     BackHandler(enabled = selectedDestination != AppDestination.SHORTS) {
         viewModel.selectDestination(AppDestination.SHORTS)
+    }
+
+    // Knowledge Vault ("Tangkap Inti") modal bottom sheet
+    if (showCaptureSheet) {
+        CaptureKnowledgeSheet(
+            currentTitle = session.currentTitle,
+            initialCategory = session.currentCategory,
+            onDismiss = { showCaptureSheet = false },
+            onSave = { category, t1, t2, t3, checklist, note ->
+                viewModel.captureKnowledgeNote(
+                    category = category,
+                    takeaway1 = t1,
+                    takeaway2 = t2,
+                    takeaway3 = t3,
+                    checklistText = checklist,
+                    note = note,
+                )
+            },
+        )
     }
 
     // Prompt when user clicks a long-form non-Short YouTube video
@@ -234,10 +345,18 @@ fun GendevShortApp(viewModel: MainViewModel) {
                         onNonShortIntercepted = viewModel::onNonShortLinkIntercepted,
                         onPreloadStatusReported = viewModel::onPreloadStatusReported,
                         onToggleBookmark = viewModel::toggleCurrentBookmark,
+                        onOpenCaptureSheet = { showCaptureSheet = true },
+                        onChronoRecall = viewModel::recallPreviousShort,
+                        onOpenFunnyBreak = viewModel::openFunnyShortsBreak,
+                        onDismissCooldown = viewModel::dismissCooldownBanner,
+                        onStartBreathingBreak = viewModel::startBreathingBreak,
+                        onStopBreathingBreak = viewModel::stopBreathingBreak,
                         onOpenShortsFeed = viewModel::openShortsFeed,
                         onReload = viewModel::reloadShorts,
                         onNextShort = viewModel::nextShort,
                         onPrevShort = viewModel::prevShort,
+                        onToggleAirWave = viewModel::setAirWaveEnabled,
+                        onGestureFeedback = viewModel::showGestureFeedback,
                         onOpenDataSaver = { viewModel.selectDestination(AppDestination.DATA_SAVER) },
                         onNotify = viewModel::notifyMessage,
                         onCacheCleared = viewModel::refreshCacheSize,
@@ -256,12 +375,32 @@ fun GendevShortApp(viewModel: MainViewModel) {
                         ) {
                             when (selectedDestination) {
                                 AppDestination.SAVED -> SavedShortsScreen(
+                                    preferences = preferences,
+                                    knowledgeNotes = knowledgeNotes,
                                     bookmarks = bookmarks,
                                     history = history,
                                     onOpenShort = viewModel::openShortFromSaved,
+                                    onOpenUrl = viewModel::openUrlInShorts,
+                                    onResumeLastWatched = viewModel::resumePersistedLastShort,
+                                    onToggleChecklistLine = viewModel::toggleKnowledgeChecklistLine,
+                                    onDeleteKnowledgeNote = viewModel::deleteKnowledgeNote,
                                     onRemoveBookmark = viewModel::removeBookmark,
                                     onDeleteHistoryItem = viewModel::deleteHistoryItem,
                                     onClearHistory = viewModel::clearAllHistory,
+                                )
+                                AppDestination.FOCUS -> FocusScreen(
+                                    preferences = preferences,
+                                    session = session,
+                                    onSelectRatioTarget = viewModel::setFocusRatioTarget,
+                                    onOpenFunnyBreak = viewModel::openFunnyShortsBreak,
+                                    onBackToMainFeed = viewModel::openShortsFeed,
+                                    onStartBreathingBreak = viewModel::startBreathingBreak,
+                                    onToggleEyePause = viewModel::setEyePauseEnabled,
+                                    onChangeEyeDelaySec = viewModel::setEyePauseDelaySec,
+                                    onToggleAutoSleep = viewModel::setAutoSleepEnabled,
+                                    onToggleFingerSwipe = viewModel::setFingerSwipeEnabled,
+                                    onToggleAirWave = viewModel::setAirWaveEnabled,
+                                    onNotify = viewModel::notifyMessage,
                                 )
                                 AppDestination.DATA_SAVER -> DataSaverScreen(
                                     preferences = preferences,
