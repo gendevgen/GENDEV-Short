@@ -113,6 +113,7 @@ data class FocusSessionState(
     val eyeStatus: EyeAttentionStatus = EyeAttentionStatus.OFF,
     val airWaveAvailable: Boolean = true,
     val gestureFeedbackText: String? = null,
+    val cleanScreenEnabled: Boolean = false,
     val recentChronoStack: List<ChronoEntry> = emptyList(),
     val previousShort: ChronoEntry? = null,
 )

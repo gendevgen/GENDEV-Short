@@ -1,11 +1,13 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -52,10 +55,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -212,8 +219,38 @@ fun GendevShortApp(viewModel: MainViewModel) {
         }
     }
 
+    val isImmersiveCleanScreen = selectedDestination == AppDestination.SHORTS &&
+        session.focus.cleanScreenEnabled &&
+        !session.isOnAuthPage
+
+    val view = LocalView.current
+    DisposableEffect(isImmersiveCleanScreen, view) {
+        val window = (context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isImmersiveCleanScreen) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (isImmersiveCleanScreen && window != null) {
+                WindowCompat.getInsetsController(window, view)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // Back exits Clean Screen first before switching tabs
+    BackHandler(enabled = isImmersiveCleanScreen) {
+        viewModel.setCleanScreen(false)
+    }
+
     // Secondary tabs return to Shorts on Back
-    BackHandler(enabled = selectedDestination != AppDestination.SHORTS) {
+    BackHandler(enabled = selectedDestination != AppDestination.SHORTS && !isImmersiveCleanScreen) {
         viewModel.selectDestination(AppDestination.SHORTS)
     }
 
@@ -270,19 +307,25 @@ fun GendevShortApp(viewModel: MainViewModel) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val isShortsTab = selectedDestination == AppDestination.SHORTS
+        val navContainerColor = if (isShortsTab) Color(0xFF060609) else MaterialTheme.colorScheme.surface
+        val navContentColor = if (isShortsTab) Color.White else MaterialTheme.colorScheme.onSurface
 
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = if (isShortsTab) Color.Black else MaterialTheme.colorScheme.background,
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = if (useRail) 8.dp else 0.dp),
+                    modifier = Modifier.padding(bottom = if (useRail || isImmersiveCleanScreen) 8.dp else 0.dp),
                 )
             },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !isImmersiveCleanScreen) {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = navContainerColor,
+                        contentColor = navContentColor,
+                        tonalElevation = 0.dp,
                         windowInsets = WindowInsets.navigationBars,
                     ) {
                         appNavItems.forEach { item ->
@@ -290,6 +333,17 @@ fun GendevShortApp(viewModel: MainViewModel) {
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { viewModel.selectDestination(item.destination) },
+                                colors = if (isShortsTab) {
+                                    NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Color.White,
+                                        selectedTextColor = Color.White,
+                                        indicatorColor = Color(0xFF1F1F2B),
+                                        unselectedIconColor = Color(0xFF8C8C9E),
+                                        unselectedTextColor = Color(0xFF8C8C9E),
+                                    )
+                                } else {
+                                    NavigationBarItemDefaults.colors()
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -309,9 +363,10 @@ fun GendevShortApp(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (useRail) {
+                if (useRail && !isImmersiveCleanScreen) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = navContainerColor,
+                        contentColor = navContentColor,
                         modifier = Modifier
                             .fillMaxHeight()
                             .windowInsetsPadding(WindowInsets.navigationBars),
@@ -364,6 +419,7 @@ fun GendevShortApp(viewModel: MainViewModel) {
                         onPrevShort = viewModel::prevShort,
                         onToggleAirWave = viewModel::setAirWaveEnabled,
                         onToggleDoubleBlink = viewModel::setDoubleBlinkEnabled,
+                        onToggleCleanScreen = viewModel::toggleCleanScreen,
                         onGestureFeedback = viewModel::showGestureFeedback,
                         onOpenDataSaver = { viewModel.selectDestination(AppDestination.DATA_SAVER) },
                         onNotify = viewModel::notifyMessage,

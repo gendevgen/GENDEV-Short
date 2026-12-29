@@ -192,4 +192,10 @@
     <string name="double_blink_feedback_next">2× Kedip → Next Short</string>
     <string name="double_blink_feedback_play_pause">2× Kedip → Putar / Jeda</string>
     <string name="double_blink_feedback_bookmark">2× Kedip → Bookmark</string>
+
+    <!-- Clean Screen Mode -->
+    <string name="clean_screen_title">Layar Bersih</string>
+    <string name="clean_screen_enable">Aktifkan Layar Bersih</string>
+    <string name="clean_screen_exit">Keluar Layar Bersih</string>
+    <string name="clean_screen_desc">Sembunyikan semua tombol &amp; menu agar video tampil 100% penuh seperti TikTok</string>
 </resources>

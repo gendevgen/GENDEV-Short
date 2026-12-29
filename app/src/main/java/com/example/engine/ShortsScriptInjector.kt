@@ -8,10 +8,13 @@ object ShortsScriptInjector {
         mode: DataSaverMode,
         hideClutter: Boolean,
         autoLoop: Boolean,
+        cleanScreen: Boolean = false,
     ): String {
         val hideCss = if (hideClutter) {
             """
             ytm-pivot-bar-renderer,
+            ytm-mobile-topbar-renderer,
+            .mobile-topbar-header,
             ytm-promoted-sparkles-web-renderer,
             ytm-promoted-video-renderer,
             ytm-banner-promo-renderer,
@@ -20,6 +23,7 @@ object ShortsScriptInjector {
             ytm-app-banner-renderer {
               display: none !important;
               height: 0 !important;
+              min-height: 0 !important;
               pointer-events: none !important;
             }
             """.trimIndent()
@@ -50,12 +54,64 @@ object ShortsScriptInjector {
             }
             existing.textContent = `
               html, body {
-                background-color: #0A0A0F !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background-color: #000000 !important;
                 overscroll-behavior-y: contain !important;
+              }
+              #app, ytm-app, ytm-browse, ytm-shorts, #shorts-container,
+              .reel-video-in-sequence, ytm-reel-video-renderer,
+              .player-container, #player-container-id,
+              .html5-video-player, .html5-video-container {
+                background-color: #000000 !important;
+                margin-top: 0 !important;
+                padding-top: 0 !important;
+              }
+              ytm-reel-video-renderer, .reel-video-in-sequence {
+                min-height: 100dvh !important;
+                height: 100dvh !important;
+                width: 100vw !important;
+              }
+              .player-container, #player-container-id,
+              .html5-video-player, .html5-video-container {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+              }
+              video, video.html5-main-video {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+                object-fit: cover !important;
+                background-color: #000000 !important;
+              }
+              /* Clean Screen mode hides YouTube mobile overlays without breaking scroll */
+              html.gendev-clean-screen ytm-reel-player-overlay-renderer,
+              html.gendev-clean-screen reel-player-overlay-renderer,
+              html.gendev-clean-screen .reel-player-overlay-actions,
+              html.gendev-clean-screen .reel-player-header-renderer,
+              html.gendev-clean-screen ytm-reel-player-header-renderer,
+              html.gendev-clean-screen .reel-action-bar,
+              html.gendev-clean-screen .reel-player-overlay-main-content,
+              html.gendev-clean-screen ytm-shorts-player-controls,
+              html.gendev-clean-screen ytm-reel-player-overlay-renderer button,
+              html.gendev-clean-screen ytm-mobile-topbar-renderer,
+              html.gendev-clean-screen .mobile-topbar-header,
+              html.gendev-clean-screen ytm-pivot-bar-renderer,
+              html.gendev-clean-screen .ytp-chrome-top,
+              html.gendev-clean-screen .ytp-chrome-bottom,
+              html.gendev-clean-screen .ytm-shorts-lockup-view-model-v2 {
+                opacity: 0 !important;
+                pointer-events: none !important;
+                transition: opacity 0.2s ease !important;
               }
               $hideCss
               $extremeCss
             `;
+
+            document.documentElement.classList.toggle('gendev-clean-screen', ${if (cleanScreen) "true" else "false"});
 
             // Keep active video fast-starting with preload='auto'
             var videos = document.querySelectorAll('video');
@@ -64,11 +120,21 @@ object ShortsScriptInjector {
               v.loop = ${if (autoLoop) "true" else "false"};
               v.setAttribute('playsinline', '');
               v.setAttribute('webkit-playsinline', '');
+              v.style.objectFit = 'cover';
             });
           } catch (e) {}
         })();
         """.trimIndent()
     }
+
+    /** Instant toggle for Clean Screen overlay hiding without reloading the video. */
+    fun buildCleanScreenScript(enabled: Boolean): String = """
+        (function() {
+          try {
+            document.documentElement.classList.toggle('gendev-clean-screen', ${if (enabled) "true" else "false"});
+          } catch (e) {}
+        })();
+    """.trimIndent()
 
     /** Finds the currently visible Short video inside the viewport. */
     private const val ACTIVE_VIDEO_JS = """

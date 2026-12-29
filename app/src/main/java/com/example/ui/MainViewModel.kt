@@ -54,6 +54,7 @@ sealed interface WebViewCommand {
     data object ResumePlayback : WebViewCommand
     data object TogglePlayPause : WebViewCommand
     data object ApplyOptimizations : WebViewCommand
+    data class SetCleanScreen(val enabled: Boolean) : WebViewCommand
     data object ClearCache : WebViewCommand
     data object ClearCookiesAndLogout : WebViewCommand
     data class SyncPreloader(val batchNumber: Int, val batchSize: Int, val active: Boolean) : WebViewCommand
@@ -591,6 +592,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onAirWavePrev() {
         _webViewCommands.tryEmit(WebViewCommand.PrevShort)
         showGestureFeedback("Usap tangan 2× → Sebelumnya")
+    }
+
+    fun toggleCleanScreen() {
+        setCleanScreen(!_session.value.focus.cleanScreenEnabled)
+    }
+
+    fun setCleanScreen(enabled: Boolean) {
+        _session.update { it.copy(focus = it.focus.copy(cleanScreenEnabled = enabled)) }
+        _webViewCommands.tryEmit(WebViewCommand.SetCleanScreen(enabled))
+        showGestureFeedback(if (enabled) "Layar bersih aktif" else "Kontrol ditampilkan")
     }
 
     fun showGestureFeedback(text: String) {
