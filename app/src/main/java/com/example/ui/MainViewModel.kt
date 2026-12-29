@@ -11,6 +11,7 @@ import com.example.data.AppDestination
 import com.example.data.ChronoEntry
 import com.example.data.DataSaverMode
 import com.example.data.DEFAULT_PRELOAD_BATCH_SIZE
+import com.example.data.DoubleBlinkAction
 import com.example.data.EyeAttentionStatus
 import com.example.data.FUNNY_SHORTS_BREAK_URL
 import com.example.data.FocusRatioTarget
@@ -51,6 +52,7 @@ sealed interface WebViewCommand {
     data object PrevShort : WebViewCommand
     data object PausePlayback : WebViewCommand
     data object ResumePlayback : WebViewCommand
+    data object TogglePlayPause : WebViewCommand
     data object ApplyOptimizations : WebViewCommand
     data object ClearCache : WebViewCommand
     data object ClearCookiesAndLogout : WebViewCommand
@@ -538,6 +540,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefsRepository.setAirWaveEnabled(enabled)
             if (enabled) {
                 showGestureFeedback("Sensor usap tangan aktif")
+            }
+        }
+    }
+
+    fun setDoubleBlinkEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setDoubleBlinkEnabled(enabled)
+            if (enabled) {
+                showGestureFeedback("Kontrol 2× kedip aktif")
+            } else if (!preferences.value.eyePauseEnabled) {
+                lastEyeAutoPaused = false
+                _session.update { it.copy(focus = it.focus.copy(eyeStatus = EyeAttentionStatus.OFF)) }
+            }
+        }
+    }
+
+    fun setDoubleBlinkAction(action: DoubleBlinkAction) {
+        viewModelScope.launch {
+            prefsRepository.setDoubleBlinkAction(action)
+        }
+    }
+
+    fun onDoubleBlinkTriggered() {
+        when (preferences.value.doubleBlinkAction) {
+            DoubleBlinkAction.NEXT_SHORT -> {
+                _webViewCommands.tryEmit(WebViewCommand.NextShort)
+                showGestureFeedback("2× Kedip → Next Short")
+            }
+            DoubleBlinkAction.PLAY_PAUSE -> {
+                _webViewCommands.tryEmit(WebViewCommand.TogglePlayPause)
+                showGestureFeedback("2× Kedip → Putar / Jeda")
+            }
+            DoubleBlinkAction.BOOKMARK -> {
+                toggleCurrentBookmark()
+                showGestureFeedback("2× Kedip → Bookmark")
             }
         }
     }

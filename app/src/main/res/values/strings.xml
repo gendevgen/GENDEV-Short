@@ -182,4 +182,14 @@
     <string name="gesture_feedback_prev">Short sebelumnya</string>
     <string name="gesture_feedback_wave_next">Usap tangan → Next Short</string>
     <string name="gesture_feedback_wave_prev">Usap tangan 2× → Sebelumnya</string>
+
+    <!-- Double Eye-Blink Control -->
+    <string name="double_blink_toggle">Kontrol 2× Kedip Mata</string>
+    <string name="double_blink_desc">Kedipkan kedua mata 2× cepat untuk menjalankan aksi pilihan secara offline via kamera depan.</string>
+    <string name="double_blink_action_label">Aksi saat 2× kedip</string>
+    <string name="double_blink_permission_needed">Izin kamera diperlukan agar kontrol 2× kedip mata dapat bekerja secara offline.</string>
+    <string name="double_blink_status_ready">Siap deteksi 2× kedip</string>
+    <string name="double_blink_feedback_next">2× Kedip → Next Short</string>
+    <string name="double_blink_feedback_play_pause">2× Kedip → Putar / Jeda</string>
+    <string name="double_blink_feedback_bookmark">2× Kedip → Bookmark</string>
 </resources>

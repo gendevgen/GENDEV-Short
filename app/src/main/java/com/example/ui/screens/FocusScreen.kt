@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.DoubleBlinkAction
 import com.example.data.EyeAttentionStatus
 import com.example.data.FocusRatioTarget
 import com.example.data.SessionMetrics
@@ -88,6 +89,8 @@ fun FocusScreen(
     onToggleAutoSleep: (Boolean) -> Unit,
     onToggleFingerSwipe: (Boolean) -> Unit,
     onToggleAirWave: (Boolean) -> Unit,
+    onToggleDoubleBlink: (Boolean) -> Unit,
+    onSelectDoubleBlinkAction: (DoubleBlinkAction) -> Unit,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,6 +105,16 @@ fun FocusScreen(
             onNotify(context.getString(R.string.eye_pause_permission_needed))
         }
     }
+    val blinkPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onToggleDoubleBlink(true)
+        } else {
+            onToggleDoubleBlink(false)
+            onNotify(context.getString(R.string.double_blink_permission_needed))
+        }
+    }
 
     val totalToday = (preferences.dailySkillCount + preferences.dailyFunnyCount + preferences.dailyOtherCount)
     val skillMinutes = (preferences.dailyWatchSeconds / 60L).toInt()
@@ -109,7 +122,11 @@ fun FocusScreen(
         EyeAttentionStatus.OFF -> stringResource(R.string.eye_pause_status_off)
         EyeAttentionStatus.PERMISSION_DENIED -> stringResource(R.string.eye_pause_permission_needed)
         EyeAttentionStatus.SEARCHING -> "Memindai wajah…"
-        EyeAttentionStatus.WATCHING -> stringResource(R.string.eye_pause_status_watching)
+        EyeAttentionStatus.WATCHING -> if (!preferences.eyePauseEnabled && preferences.doubleBlinkEnabled) {
+            stringResource(R.string.double_blink_status_ready)
+        } else {
+            stringResource(R.string.eye_pause_status_watching)
+        }
         EyeAttentionStatus.PAUSED_AWAY -> stringResource(R.string.eye_pause_status_away)
         EyeAttentionStatus.AUTO_SLEEP -> stringResource(R.string.eye_pause_status_sleeping)
     }
@@ -361,6 +378,93 @@ fun FocusScreen(
                                 onCheckedChange = onToggleAutoSleep,
                                 modifier = Modifier.testTag("toggle_auto_sleep"),
                             )
+                        }
+                    }
+
+                    // 2x Eye-Blink Control (ML Kit offline eye-open probability)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (preferences.doubleBlinkEnabled) {
+                                    onToggleDoubleBlink(false)
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) onToggleDoubleBlink(true)
+                                    else blinkPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = null,
+                            tint = SaverMint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.double_blink_toggle),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.double_blink_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = preferences.doubleBlinkEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) onToggleDoubleBlink(true)
+                                    else blinkPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                } else {
+                                    onToggleDoubleBlink(false)
+                                }
+                            },
+                            modifier = Modifier.testTag("toggle_double_blink"),
+                        )
+                    }
+
+                    if (preferences.doubleBlinkEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.double_blink_action_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val actions = DoubleBlinkAction.entries
+                                actions.forEachIndexed { index, action ->
+                                    SegmentedButton(
+                                        selected = preferences.doubleBlinkAction == action,
+                                        onClick = { onSelectDoubleBlinkAction(action) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = actions.size),
+                                        modifier = Modifier.testTag("blink_action_${action.name.lowercase()}"),
+                                    ) {
+                                        Text(
+                                            text = when (action) {
+                                                DoubleBlinkAction.NEXT_SHORT -> "Next"
+                                                DoubleBlinkAction.PLAY_PAUSE -> "Play/Jeda"
+                                                DoubleBlinkAction.BOOKMARK -> "Simpan"
+                                            },
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

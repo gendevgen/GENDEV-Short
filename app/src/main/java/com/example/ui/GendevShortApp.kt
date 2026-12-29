@@ -131,23 +131,30 @@ fun GendevShortApp(viewModel: MainViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showCaptureSheet by remember { mutableStateOf(false) }
 
-    // Manage offline CameraX Eye-Pause lifecycle cleanly
+    // Manage offline CameraX Eye-Pause & 2x Blink lifecycle cleanly
     val eyePauseDetector = remember(context) {
-        EyePauseDetector(context = context, onStatusChanged = viewModel::onEyeStatusChanged)
+        EyePauseDetector(
+            context = context,
+            onStatusChanged = viewModel::onEyeStatusChanged,
+            onDoubleBlink = viewModel::onDoubleBlinkTriggered,
+        )
     }
 
     LaunchedEffect(
         preferences.eyePauseEnabled,
+        preferences.doubleBlinkEnabled,
         preferences.eyePauseDelaySec,
         preferences.autoSleepEnabled,
         selectedDestination,
         session.isOnAuthPage,
     ) {
         eyePauseDetector.updateConfig(
+            eyePauseEnabled = preferences.eyePauseEnabled,
+            doubleBlinkEnabled = preferences.doubleBlinkEnabled,
             delaySec = preferences.eyePauseDelaySec,
             autoSleep = preferences.autoSleepEnabled,
         )
-        val shouldRun = preferences.eyePauseEnabled &&
+        val shouldRun = (preferences.eyePauseEnabled || preferences.doubleBlinkEnabled) &&
             selectedDestination == AppDestination.SHORTS &&
             !session.isOnAuthPage
         if (shouldRun) {
@@ -356,6 +363,7 @@ fun GendevShortApp(viewModel: MainViewModel) {
                         onNextShort = viewModel::nextShort,
                         onPrevShort = viewModel::prevShort,
                         onToggleAirWave = viewModel::setAirWaveEnabled,
+                        onToggleDoubleBlink = viewModel::setDoubleBlinkEnabled,
                         onGestureFeedback = viewModel::showGestureFeedback,
                         onOpenDataSaver = { viewModel.selectDestination(AppDestination.DATA_SAVER) },
                         onNotify = viewModel::notifyMessage,
@@ -400,6 +408,8 @@ fun GendevShortApp(viewModel: MainViewModel) {
                                     onToggleAutoSleep = viewModel::setAutoSleepEnabled,
                                     onToggleFingerSwipe = viewModel::setFingerSwipeEnabled,
                                     onToggleAirWave = viewModel::setAirWaveEnabled,
+                                    onToggleDoubleBlink = viewModel::setDoubleBlinkEnabled,
+                                    onSelectDoubleBlinkAction = viewModel::setDoubleBlinkAction,
                                     onNotify = viewModel::notifyMessage,
                                 )
                                 AppDestination.DATA_SAVER -> DataSaverScreen(

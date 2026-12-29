@@ -137,4 +137,41 @@ class GendevShortUnitTest {
 
         assertTrue(ShortsUrlPolicy.isShortsOrRootUrl("https://m.youtube.com/hashtag/shortslucu"))
     }
+
+    @Test
+    fun blinkActionDetector_triggersOnlyOnIntentionalDoubleBlinkWithCooldown() {
+        val detector = com.example.engine.BlinkActionDetector()
+
+        // Single natural blink -> no trigger
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 1_000L))
+        assertFalse(detector.onEyeProbabilities(0.1f, 0.1f, 1_100L))
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 1_260L))
+
+        // Second blink within 1150ms -> triggers!
+        assertFalse(detector.onEyeProbabilities(0.05f, 0.08f, 1_520L))
+        assertTrue(detector.onEyeProbabilities(0.92f, 0.90f, 1_700L))
+
+        // Immediate follow-up blinks during cooldown -> ignored
+        assertFalse(detector.onEyeProbabilities(0.1f, 0.1f, 1_950L))
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 2_100L))
+        assertFalse(detector.onEyeProbabilities(0.1f, 0.1f, 2_300L))
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 2_450L))
+    }
+
+    @Test
+    fun blinkActionDetector_ignoresSlowEyeClosureAndNullProbabilities() {
+        val detector = com.example.engine.BlinkActionDetector()
+
+        // Null probabilities never trigger
+        assertFalse(detector.onEyeProbabilities(null, 0.1f, 1_000L))
+        assertFalse(detector.onEyeProbabilities(0.1f, null, 1_200L))
+
+        // Very slow closure (>950ms, e.g. resting eyes) -> ignored
+        assertFalse(detector.onEyeProbabilities(0.1f, 0.1f, 2_000L))
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 3_400L))
+
+        // Next quick blink alone should not pair with the slow closure
+        assertFalse(detector.onEyeProbabilities(0.1f, 0.1f, 3_650L))
+        assertFalse(detector.onEyeProbabilities(0.9f, 0.9f, 3_800L))
+    }
 }

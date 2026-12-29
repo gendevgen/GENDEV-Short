@@ -1,10 +1,9 @@
 package com.example.engine
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.media.FaceDetector
+import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -13,39 +12,72 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.example.data.EyeAttentionStatus
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Lightweight, fully offline face-attention detector powered by CameraX + android.media.FaceDetector.
- * Processes tiny low-res grayscale frames in RAM only — no photos are ever saved or transmitted.
+ * Fully offline face-attention & double eye-blink detector powered by
+ * CameraX + bundled Google ML Kit Face Detection (CLASSIFICATION_MODE_ALL).
+ * Processes low-resolution frames in RAM only — no photos are ever saved or sent.
  */
 class EyePauseDetector(
     private val context: Context,
     private val onStatusChanged: (EyeAttentionStatus) -> Unit,
+    private val onDoubleBlink: () -> Unit,
 ) {
     private var cameraProvider: ProcessCameraProvider? = null
     private var analysisExecutor: ExecutorService? = null
+    private var faceDetector: FaceDetector? = null
     private var isRunning = false
+    private val isProcessingFrame = AtomicBoolean(false)
     private val lastAnalyzedMs = AtomicLong(0L)
+    private val blinkDetector = BlinkActionDetector()
+
     private var lastFaceSeenMs = 0L
     private var currentStatus: EyeAttentionStatus = EyeAttentionStatus.OFF
 
+    private var eyePauseEnabled: Boolean = false
+    private var doubleBlinkEnabled: Boolean = false
     private var delayAwayMs: Long = 3_000L
     private var autoSleepEnabled: Boolean = true
     private val sleepThresholdMs: Long = 30_000L
 
-    fun updateConfig(delaySec: Int, autoSleep: Boolean) {
-        delayAwayMs = delaySec.coerceIn(2, 8) * 1_000L
-        autoSleepEnabled = autoSleep
+    fun updateConfig(
+        eyePauseEnabled: Boolean,
+        doubleBlinkEnabled: Boolean,
+        delaySec: Int,
+        autoSleep: Boolean,
+    ) {
+        this.eyePauseEnabled = eyePauseEnabled
+        this.doubleBlinkEnabled = doubleBlinkEnabled
+        this.delayAwayMs = delaySec.coerceIn(2, 8) * 1_000L
+        this.autoSleepEnabled = autoSleep
+        if (!doubleBlinkEnabled) {
+            blinkDetector.reset()
+        }
     }
 
     fun start(lifecycleOwner: LifecycleOwner) {
         if (isRunning) return
         isRunning = true
         lastFaceSeenMs = System.currentTimeMillis()
+        blinkDetector.reset()
         emitStatus(EyeAttentionStatus.SEARCHING)
+
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .setMinFaceSize(0.2f)
+            .build()
+        faceDetector = FaceDetection.getClient(options)
 
         val executor = Executors.newSingleThreadExecutor()
         analysisExecutor = executor
@@ -98,103 +130,84 @@ class EyePauseDetector(
 
     fun stop() {
         isRunning = false
+        blinkDetector.reset()
+        isProcessingFrame.set(false)
         runCatching { cameraProvider?.unbindAll() }
         cameraProvider = null
+        runCatching { faceDetector?.close() }
+        faceDetector = null
         analysisExecutor?.shutdown()
         analysisExecutor = null
         emitStatus(EyeAttentionStatus.OFF)
     }
 
+    @OptIn(ExperimentalGetImage::class)
     private fun analyzeFrame(imageProxy: ImageProxy) {
-        try {
-            val now = System.currentTimeMillis()
-            // Sample ~1.5x per second to keep battery usage minimal
-            if (now - lastAnalyzedMs.get() < 650L) return
-            lastAnalyzedMs.set(now)
-
-            val bitmap = yPlaneToGrayscaleRgb565(imageProxy)
-            val faceFound = if (bitmap != null) {
-                try {
-                    detectFace(bitmap)
-                } finally {
-                    bitmap.recycle()
-                }
-            } else {
-                false
-            }
-
-            if (faceFound) {
-                lastFaceSeenMs = now
-                emitStatus(EyeAttentionStatus.WATCHING)
-            } else {
-                val awayFor = now - lastFaceSeenMs
-                when {
-                    autoSleepEnabled && awayFor >= sleepThresholdMs -> emitStatus(EyeAttentionStatus.AUTO_SLEEP)
-                    awayFor >= delayAwayMs -> emitStatus(EyeAttentionStatus.PAUSED_AWAY)
-                    else -> emitStatus(EyeAttentionStatus.SEARCHING)
-                }
-            }
-        } catch (_: Throwable) {
-            // Safely ignore occasional frame decoding errors
-        } finally {
+        val detector = faceDetector
+        val mediaImage = imageProxy.image
+        if (!isRunning || detector == null || mediaImage == null) {
             imageProxy.close()
+            return
         }
-    }
 
-    private fun detectFace(bitmap: Bitmap): Boolean {
-        // FaceDetector requires even width
-        val safeBitmap = if (bitmap.width % 2 != 0) {
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width - 1, bitmap.height)
-        } else {
-            bitmap
+        val now = System.currentTimeMillis()
+        // Use fast ~9 fps sampling when double-blink control is on; otherwise low-power ~1.5 fps
+        val minIntervalMs = if (doubleBlinkEnabled) 110L else 650L
+        if (now - lastAnalyzedMs.get() < minIntervalMs || !isProcessingFrame.compareAndSet(false, true)) {
+            imageProxy.close()
+            return
         }
-        return try {
-            val detector = FaceDetector(safeBitmap.width, safeBitmap.height, 1)
-            val faces = arrayOfNulls<FaceDetector.Face>(1)
-            val count = detector.findFaces(safeBitmap, faces)
-            count > 0 && (faces[0]?.confidence() ?: 0f) >= 0.3f
-        } finally {
-            if (safeBitmap !== bitmap) safeBitmap.recycle()
+        lastAnalyzedMs.set(now)
+
+        val inputImage = try {
+            InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        } catch (_: Throwable) {
+            isProcessingFrame.set(false)
+            imageProxy.close()
+            return
         }
-    }
 
-    private fun yPlaneToGrayscaleRgb565(imageProxy: ImageProxy): Bitmap? {
-        val plane = imageProxy.planes.firstOrNull() ?: return null
-        val buffer = plane.buffer
-        val width = imageProxy.width
-        val height = imageProxy.height
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
+        detector.process(inputImage)
+            .addOnSuccessListener { faces ->
+                if (!isRunning) return@addOnSuccessListener
+                val frameTime = System.currentTimeMillis()
+                val primaryFace = faces.firstOrNull()
+                if (primaryFace != null) {
+                    lastFaceSeenMs = frameTime
+                    emitStatus(EyeAttentionStatus.WATCHING)
 
-        // Downscale by 2 for faster detection & minimal RAM
-        val step = if (width > 240) 2 else 1
-        val outW = (width / step).let { if (it % 2 == 0) it else it - 1 }
-        val outH = height / step
-        if (outW < 32 || outH < 32) return null
-
-        val pixels = IntArray(outW * outH)
-        buffer.rewind()
-        val limit = buffer.limit()
-        var outIndex = 0
-        for (y in 0 until outH) {
-            val rowOffset = (y * step) * rowStride
-            for (x in 0 until outW) {
-                val idx = rowOffset + (x * step) * pixelStride
-                val luma = if (idx in 0 until limit) buffer.get(idx).toInt() and 0xFF else 0
-                pixels[outIndex++] = (0xFF shl 24) or (luma shl 16) or (luma shl 8) or luma
+                    if (doubleBlinkEnabled) {
+                        val triggered = blinkDetector.onEyeProbabilities(
+                            leftOpenProb = primaryFace.leftEyeOpenProbability,
+                            rightOpenProb = primaryFace.rightEyeOpenProbability,
+                            nowMs = frameTime,
+                        )
+                        if (triggered) {
+                            ContextCompat.getMainExecutor(context).execute {
+                                if (isRunning && doubleBlinkEnabled) {
+                                    onDoubleBlink()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    blinkDetector.reset()
+                    if (eyePauseEnabled) {
+                        val awayFor = frameTime - lastFaceSeenMs
+                        when {
+                            autoSleepEnabled && awayFor >= sleepThresholdMs -> emitStatus(EyeAttentionStatus.AUTO_SLEEP)
+                            awayFor >= delayAwayMs -> emitStatus(EyeAttentionStatus.PAUSED_AWAY)
+                            else -> emitStatus(EyeAttentionStatus.SEARCHING)
+                        }
+                    } else {
+                        emitStatus(EyeAttentionStatus.SEARCHING)
+                    }
+                }
             }
-        }
-
-        val raw = Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.RGB_565)
-        val rotation = imageProxy.imageInfo.rotationDegrees.toFloat()
-        if (rotation == 0f) return raw
-
-        val matrix = Matrix().apply {
-            postRotate(rotation)
-        }
-        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-        if (rotated !== raw) raw.recycle()
-        return rotated
+            .addOnCompleteListener {
+                isProcessingFrame.set(false)
+                imageProxy.close()
+            }
     }
 
     private fun emitStatus(status: EyeAttentionStatus) {

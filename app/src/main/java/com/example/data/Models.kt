@@ -38,6 +38,12 @@ enum class EyeAttentionStatus {
     AUTO_SLEEP,
 }
 
+enum class DoubleBlinkAction(val label: String) {
+    NEXT_SHORT("Next Short"),
+    PLAY_PAUSE("Play / Pause"),
+    BOOKMARK("Simpan"),
+}
+
 enum class AppDestination(val route: String) {
     SHORTS("shorts"),
     SAVED("saved"),
@@ -60,6 +66,8 @@ data class UserPreferences(
     val autoSleepEnabled: Boolean = true,
     val fingerSwipeEnabled: Boolean = true,
     val airWaveEnabled: Boolean = false,
+    val doubleBlinkEnabled: Boolean = false,
+    val doubleBlinkAction: DoubleBlinkAction = DoubleBlinkAction.NEXT_SHORT,
     val focusRatioTarget: FocusRatioTarget = FocusRatioTarget.FOCUSED,
     val funnyBreakLimit: Int = 5,
     val dailyDateKey: String = "",

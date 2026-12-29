@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -21,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +63,7 @@ import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.SentimentVerySatisfied
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwipeUp
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -99,6 +104,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.EyeAttentionStatus
 import com.example.data.SHORTS_HOME_URL
@@ -146,6 +152,7 @@ fun ShortsPlayerScreen(
     onNextShort: () -> Unit,
     onPrevShort: () -> Unit,
     onToggleAirWave: (Boolean) -> Unit,
+    onToggleDoubleBlink: (Boolean) -> Unit,
     onGestureFeedback: (String) -> Unit,
     onOpenDataSaver: () -> Unit,
     onNotify: (String) -> Unit,
@@ -161,6 +168,17 @@ fun ShortsPlayerScreen(
     var hasPageError by remember { mutableStateOf(false) }
     var isVideoPlaying by remember { mutableStateOf(true) }
     var lastSwipeMs by remember { mutableStateOf(0L) }
+
+    val blinkCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onToggleDoubleBlink(true)
+        } else {
+            onToggleDoubleBlink(false)
+            onNotify(context.getString(R.string.double_blink_permission_needed))
+        }
+    }
 
     // Keep WebView alive across tab switches with clean pause/resume
     LaunchedEffect(isActive, webViewRef) {
@@ -239,6 +257,16 @@ fun ShortsPlayerScreen(
                 WebViewCommand.ResumePlayback -> {
                     isVideoPlaying = true
                     wv.evaluateJavascript(ShortsScriptInjector.RESUME_VIDEOS_SCRIPT, null)
+                }
+                WebViewCommand.TogglePlayPause -> {
+                    wv.evaluateJavascript(ShortsScriptInjector.TOGGLE_PLAY_PAUSE_SCRIPT) { raw ->
+                        val cleaned = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"")
+                        isVideoPlaying = when (cleaned) {
+                            "playing" -> true
+                            "paused" -> false
+                            else -> !isVideoPlaying
+                        }
+                    }
                 }
                 WebViewCommand.ApplyOptimizations -> {
                     wv.evaluateJavascript(
@@ -392,6 +420,29 @@ fun ShortsPlayerScreen(
                     onClick = {
                         showToolsSheet = false
                         onToggleAirWave(!preferences.airWaveEnabled)
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Filled.Visibility,
+                    iconTint = if (preferences.doubleBlinkEnabled) SaverMint else MaterialTheme.colorScheme.onSurface,
+                    title = if (preferences.doubleBlinkEnabled) {
+                        "2× Kedip Mata: AKTIF (${preferences.doubleBlinkAction.label})"
+                    } else {
+                        "Aktifkan 2× Kedip Mata"
+                    },
+                    subtitle = "Kedip 2× cepat untuk ${preferences.doubleBlinkAction.label} (offline kamera depan)",
+                    onClick = {
+                        showToolsSheet = false
+                        if (preferences.doubleBlinkEnabled) {
+                            onToggleDoubleBlink(false)
+                        } else {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) onToggleDoubleBlink(true)
+                            else blinkCameraLauncher.launch(Manifest.permission.CAMERA)
+                        }
                     },
                 )
                 SheetActionRow(

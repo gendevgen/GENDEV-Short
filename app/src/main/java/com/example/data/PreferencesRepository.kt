@@ -37,6 +37,8 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_SLEEP_ENABLED = booleanPreferencesKey("auto_sleep_enabled")
         val FINGER_SWIPE_ENABLED = booleanPreferencesKey("finger_swipe_enabled")
         val AIR_WAVE_ENABLED = booleanPreferencesKey("air_wave_enabled")
+        val DOUBLE_BLINK_ENABLED = booleanPreferencesKey("double_blink_enabled")
+        val DOUBLE_BLINK_ACTION = stringPreferencesKey("double_blink_action")
         val FOCUS_RATIO_TARGET = stringPreferencesKey("focus_ratio_target")
         val FUNNY_BREAK_LIMIT = intPreferencesKey("funny_break_limit")
         val DAILY_DATE_KEY = stringPreferencesKey("daily_date_key")
@@ -81,6 +83,10 @@ class PreferencesRepository(private val context: Context) {
                 autoSleepEnabled = prefs[Keys.AUTO_SLEEP_ENABLED] ?: true,
                 fingerSwipeEnabled = prefs[Keys.FINGER_SWIPE_ENABLED] ?: true,
                 airWaveEnabled = prefs[Keys.AIR_WAVE_ENABLED] ?: false,
+                doubleBlinkEnabled = prefs[Keys.DOUBLE_BLINK_ENABLED] ?: false,
+                doubleBlinkAction = runCatching {
+                    DoubleBlinkAction.valueOf(prefs[Keys.DOUBLE_BLINK_ACTION] ?: DoubleBlinkAction.NEXT_SHORT.name)
+                }.getOrDefault(DoubleBlinkAction.NEXT_SHORT),
                 focusRatioTarget = runCatching {
                     FocusRatioTarget.valueOf(prefs[Keys.FOCUS_RATIO_TARGET] ?: FocusRatioTarget.FOCUSED.name)
                 }.getOrDefault(FocusRatioTarget.FOCUSED),
@@ -151,6 +157,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAirWaveEnabled(enabled: Boolean) {
         context.gendevDataStore.edit { it[Keys.AIR_WAVE_ENABLED] = enabled }
+    }
+
+    suspend fun setDoubleBlinkEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.DOUBLE_BLINK_ENABLED] = enabled }
+    }
+
+    suspend fun setDoubleBlinkAction(action: DoubleBlinkAction) {
+        context.gendevDataStore.edit { it[Keys.DOUBLE_BLINK_ACTION] = action.name }
     }
 
     suspend fun setFocusRatioTarget(target: FocusRatioTarget) {
