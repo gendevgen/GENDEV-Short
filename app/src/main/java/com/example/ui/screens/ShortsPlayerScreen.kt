@@ -92,9 +92,12 @@ import com.example.data.UserPreferences
 import com.example.engine.ShortsScriptInjector
 import com.example.engine.ShortsUrlPolicy
 import com.example.ui.WebViewCommand
+import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SaverMint
 import com.example.ui.theme.ShortCrimson
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -110,6 +113,7 @@ fun ShortsPlayerScreen(
     onTitleExtracted: (String) -> Unit,
     onRequestBlocked: (Long) -> Unit,
     onNonShortIntercepted: (String) -> Unit,
+    onPreloadStatusReported: (batchNumber: Int, prepared: Int, discovered: Int, isPreparing: Boolean) -> Unit,
     onToggleBookmark: () -> Unit,
     onOpenShortsFeed: () -> Unit,
     onReload: () -> Unit,
@@ -141,10 +145,46 @@ fun ShortsPlayerScreen(
                 ),
                 null,
             )
+            if (!currentSession.isOnAuthPage) {
+                val activePreload = currentPrefs.preloadEnabled && !currentSession.preload.pausedForCellular
+                wv.evaluateJavascript(
+                    ShortsScriptInjector.buildPreloaderScript(
+                        batchNumber = currentSession.preload.batchNumber,
+                        batchSize = currentPrefs.preloadBatchSize,
+                        enabled = activePreload,
+                        dataSaverMode = currentPrefs.dataSaverMode,
+                    ),
+                    null,
+                )
+            }
         } else {
+            wv.evaluateJavascript(ShortsScriptInjector.STOP_PRELOADER_SCRIPT, null)
             wv.evaluateJavascript(ShortsScriptInjector.PAUSE_VIDEOS_SCRIPT, null)
             wv.onPause()
             CookieManager.getInstance().flush()
+        }
+    }
+
+    // Periodically poll real batch preload progress while Shorts screen is visible
+    LaunchedEffect(isActive, webViewRef, preferences.preloadEnabled, session.isOnAuthPage) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        if (!isActive || !preferences.preloadEnabled || session.isOnAuthPage) return@LaunchedEffect
+        while (true) {
+            delay(2_500L)
+            if (!currentSession.preload.pausedForCellular && !currentSession.isOnAuthPage) {
+                wv.evaluateJavascript(ShortsScriptInjector.GET_PRELOAD_STATUS_SCRIPT) { raw ->
+                    val decoded = decodeJsJsonString(raw) ?: return@evaluateJavascript
+                    runCatching {
+                        val obj = JSONObject(decoded)
+                        onPreloadStatusReported(
+                            obj.optInt("batchNumber", currentSession.preload.batchNumber),
+                            obj.optInt("prepared", 0),
+                            obj.optInt("discovered", 0),
+                            obj.optBoolean("isPreparing", false),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -208,6 +248,17 @@ fun ShortsPlayerScreen(
                             wv.loadUrl(SHORTS_HOME_URL)
                         }
                     }
+                }
+                is WebViewCommand.SyncPreloader -> {
+                    wv.evaluateJavascript(
+                        ShortsScriptInjector.buildPreloaderScript(
+                            batchNumber = command.batchNumber,
+                            batchSize = command.batchSize,
+                            enabled = command.active,
+                            dataSaverMode = currentPrefs.dataSaverMode,
+                        ),
+                        null,
+                    )
                 }
             }
         }
@@ -378,6 +429,16 @@ fun ShortsPlayerScreen(
                                     ),
                                     null,
                                 )
+                                val activePreload = currentPrefs.preloadEnabled && !currentSession.preload.pausedForCellular
+                                view.evaluateJavascript(
+                                    ShortsScriptInjector.buildPreloaderScript(
+                                        batchNumber = currentSession.preload.batchNumber,
+                                        batchSize = currentPrefs.preloadBatchSize,
+                                        enabled = activePreload,
+                                        dataSaverMode = currentPrefs.dataSaverMode,
+                                    ),
+                                    null,
+                                )
                                 view.evaluateJavascript(ShortsScriptInjector.EXTRACT_TITLE_SCRIPT) { raw ->
                                     val decoded = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"")
                                         ?.replace("\\\"", "\"")
@@ -504,6 +565,21 @@ fun ShortsPlayerScreen(
                                 color = SaverMint,
                                 maxLines = 1,
                             )
+                            if (preferences.preloadEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(12.dp)
+                                        .background(Color.White.copy(alpha = 0.24f)),
+                                )
+                                Text(
+                                    text = "B${session.preload.batchNumber} ${session.preload.preparedInBatch}/${session.preload.batchSize}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                    color = if (session.preload.pausedForCellular) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("hud_preload_badge"),
+                                )
+                            }
                         }
                     }
                 }
@@ -769,4 +845,15 @@ private fun shareShortUrl(context: Context, url: String) {
 private fun copyToClipboard(context: Context, url: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText("YouTube Short", url))
+}
+
+private fun decodeJsJsonString(raw: String?): String? {
+    if (raw.isNullOrBlank() || raw == "null" || raw == "\"\"") return null
+    val trimmed = raw.trim()
+    val unwrapped = if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+        runCatching { JSONObject("{\"v\":$trimmed}").getString("v") }.getOrNull()
+    } else {
+        trimmed
+    }
+    return unwrapped?.takeIf { it.startsWith("{") && it.endsWith("}") }
 }

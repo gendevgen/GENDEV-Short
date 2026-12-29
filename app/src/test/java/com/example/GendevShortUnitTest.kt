@@ -64,4 +64,50 @@ class GendevShortUnitTest {
         assertFalse(cleaned.contains("Version/4.0"))
         assertTrue(cleaned.contains("Chrome/126.0.0.0"))
     }
+
+    @Test
+    fun preloadBatchTracker_rollsOverAtVideoTenAndRepeats() {
+        val tracker = com.example.engine.PreloadBatchTracker(initialBatchSize = 10)
+
+        for (i in 1..9) {
+            val res = tracker.onVideoVisited("short_$i")
+            assertEquals(1, res.batchNumber)
+            assertEquals(i, res.positionInBatch)
+            assertFalse(res.rolloverTriggered)
+        }
+
+        // Duplicate ID must not advance batch counter
+        val dup = tracker.onVideoVisited("short_5")
+        assertFalse(dup.isNewVideo)
+        assertEquals(9, dup.positionInBatch)
+
+        // Reaching video #10 triggers batch #2 rollover immediately
+        val tenth = tracker.onVideoVisited("short_10")
+        assertTrue(tenth.rolloverTriggered)
+        assertEquals(2, tenth.batchNumber)
+        assertEquals(0, tenth.positionInBatch)
+        assertEquals(10, tenth.totalWatched)
+
+        // Watching videos #11..#20 triggers batch #3
+        for (i in 11..19) {
+            val res = tracker.onVideoVisited("short_$i")
+            assertEquals(2, res.batchNumber)
+            assertFalse(res.rolloverTriggered)
+        }
+        val twentieth = tracker.onVideoVisited("short_20")
+        assertTrue(twentieth.rolloverTriggered)
+        assertEquals(3, twentieth.batchNumber)
+        assertEquals(20, twentieth.totalWatched)
+    }
+
+    @Test
+    fun preloadBatchTracker_manualTriggerStartsNextBatch() {
+        val tracker = com.example.engine.PreloadBatchTracker(initialBatchSize = 10)
+        tracker.onVideoVisited("vid_a")
+        tracker.onVideoVisited("vid_b")
+        val manual = tracker.triggerManualNextBatch()
+        assertTrue(manual.rolloverTriggered)
+        assertEquals(2, manual.batchNumber)
+        assertEquals(0, manual.positionInBatch)
+    }
 }

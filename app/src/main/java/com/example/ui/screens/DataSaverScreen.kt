@@ -28,17 +28,24 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -60,6 +67,7 @@ import com.example.engine.FormatUtils
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SaverMint
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataSaverScreen(
     preferences: UserPreferences,
@@ -68,6 +76,10 @@ fun DataSaverScreen(
     onToggleBlockTrackers: (Boolean) -> Unit,
     onToggleHideClutter: (Boolean) -> Unit,
     onToggleAutoLoop: (Boolean) -> Unit,
+    onTogglePreloadEnabled: (Boolean) -> Unit,
+    onSelectPreloadBatchSize: (Int) -> Unit,
+    onTogglePreloadWifiOnly: (Boolean) -> Unit,
+    onTriggerNextPreloadBatch: () -> Unit,
     onClearCache: () -> Unit,
     onResetStats: () -> Unit,
     modifier: Modifier = Modifier,
@@ -171,6 +183,156 @@ fun DataSaverScreen(
                             accent = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+            }
+        }
+
+        // Smart Batch Preload (Rolling Queue up to 10 Videos)
+        item {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.preload_section_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+
+        item {
+            val preload = session.preload
+            val targetSize = preferences.preloadBatchSize.coerceAtLeast(1)
+            val progress = (preload.preparedInBatch.toFloat() / targetSize.toFloat()).coerceIn(0f, 1f)
+            val statusLabel = when {
+                !preferences.preloadEnabled -> stringResource(R.string.preload_status_disabled)
+                preload.pausedForCellular -> stringResource(R.string.preload_status_wifi_paused)
+                preload.isPreparing -> stringResource(R.string.preload_status_preparing)
+                preload.preparedInBatch >= targetSize -> stringResource(R.string.preload_status_ready)
+                else -> "Menunggu antrean Shorts"
+            }
+
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.QueuePlayNext,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = "Batch #${preload.batchNumber} • $statusLabel",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Posisi ${preload.positionInBatch}/$targetSize • Lanjut otomatis di video $targetSize",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${preload.preparedInBatch}/$targetSize",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = SaverMint,
+                            )
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                            color = if (preload.pausedForCellular) MaterialTheme.colorScheme.tertiary else SaverMint,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        )
+
+                        Text(
+                            text = stringResource(R.string.preload_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.preload_batch_size_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val sizes = listOf(3, 5, 10)
+                            sizes.forEachIndexed { index, size ->
+                                SegmentedButton(
+                                    selected = preferences.preloadBatchSize == size,
+                                    onClick = { onSelectPreloadBatchSize(size) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = sizes.size),
+                                    modifier = Modifier.testTag("preload_batch_size_$size"),
+                                ) {
+                                    Text("$size Video")
+                                }
+                            }
+                        }
+                    }
+
+                    OptimizationToggleRow(
+                        icon = Icons.Filled.QueuePlayNext,
+                        title = stringResource(R.string.preload_toggle_enable),
+                        description = stringResource(R.string.preload_toggle_enable_desc),
+                        checked = preferences.preloadEnabled,
+                        onCheckedChange = onTogglePreloadEnabled,
+                        testTag = "toggle_preload_enabled",
+                    )
+                    OptimizationToggleRow(
+                        icon = Icons.Filled.Wifi,
+                        title = stringResource(R.string.preload_toggle_wifi_only),
+                        description = stringResource(R.string.preload_toggle_wifi_only_desc),
+                        checked = preferences.preloadWifiOnly,
+                        onCheckedChange = onTogglePreloadWifiOnly,
+                        testTag = "toggle_preload_wifi_only",
+                    )
+
+                    OutlinedButton(
+                        onClick = onTriggerNextPreloadBatch,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("preload_next_batch_button"),
+                    ) {
+                        Icon(Icons.Filled.QueuePlayNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.preload_refill_button))
                     }
                 }
             }

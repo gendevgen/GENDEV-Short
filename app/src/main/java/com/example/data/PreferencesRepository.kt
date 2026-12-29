@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -25,6 +26,9 @@ class PreferencesRepository(private val context: Context) {
         val BLOCK_ADS = booleanPreferencesKey("block_ads_trackers")
         val HIDE_CLUTTER = booleanPreferencesKey("hide_clutter")
         val AUTO_LOOP = booleanPreferencesKey("auto_loop")
+        val PRELOAD_ENABLED = booleanPreferencesKey("preload_enabled")
+        val PRELOAD_BATCH_SIZE = intPreferencesKey("preload_batch_size")
+        val PRELOAD_WIFI_ONLY = booleanPreferencesKey("preload_wifi_only")
         val SELECTED_GOOGLE_EMAIL = stringPreferencesKey("selected_google_email")
         val TOTAL_BLOCKED = longPreferencesKey("total_blocked_all_time")
         val TOTAL_SAVED_KB = longPreferencesKey("total_saved_kb_all_time")
@@ -46,6 +50,10 @@ class PreferencesRepository(private val context: Context) {
                 blockAdsAndTrackers = prefs[Keys.BLOCK_ADS] ?: true,
                 hideClutter = prefs[Keys.HIDE_CLUTTER] ?: true,
                 autoLoop = prefs[Keys.AUTO_LOOP] ?: true,
+                preloadEnabled = prefs[Keys.PRELOAD_ENABLED] ?: true,
+                preloadBatchSize = (prefs[Keys.PRELOAD_BATCH_SIZE] ?: DEFAULT_PRELOAD_BATCH_SIZE)
+                    .coerceIn(3, 15),
+                preloadWifiOnly = prefs[Keys.PRELOAD_WIFI_ONLY] ?: false,
                 selectedGoogleEmail = prefs[Keys.SELECTED_GOOGLE_EMAIL],
                 totalBlockedAllTime = prefs[Keys.TOTAL_BLOCKED] ?: 0L,
                 totalSavedKbAllTime = prefs[Keys.TOTAL_SAVED_KB] ?: 0L,
@@ -70,6 +78,18 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAutoLoop(enabled: Boolean) {
         context.gendevDataStore.edit { it[Keys.AUTO_LOOP] = enabled }
+    }
+
+    suspend fun setPreloadEnabled(enabled: Boolean) {
+        context.gendevDataStore.edit { it[Keys.PRELOAD_ENABLED] = enabled }
+    }
+
+    suspend fun setPreloadBatchSize(size: Int) {
+        context.gendevDataStore.edit { it[Keys.PRELOAD_BATCH_SIZE] = size.coerceIn(3, 15) }
+    }
+
+    suspend fun setPreloadWifiOnly(wifiOnly: Boolean) {
+        context.gendevDataStore.edit { it[Keys.PRELOAD_WIFI_ONLY] = wifiOnly }
     }
 
     suspend fun setSelectedGoogleEmail(email: String?) {

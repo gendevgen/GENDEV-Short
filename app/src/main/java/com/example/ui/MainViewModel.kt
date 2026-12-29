@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.AppDestination
 import com.example.data.DataSaverMode
+import com.example.data.DEFAULT_PRELOAD_BATCH_SIZE
+import com.example.data.PreloadState
 import com.example.data.PreferencesRepository
 import com.example.data.SHORTS_HOME_URL
 import com.example.data.SavedShortEntity
@@ -17,6 +19,7 @@ import com.example.data.ShortRepository
 import com.example.data.ThemeMode
 import com.example.data.UserPreferences
 import com.example.engine.CacheUtils
+import com.example.engine.PreloadBatchTracker
 import com.example.engine.ShortsUrlPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,6 +42,7 @@ sealed interface WebViewCommand {
     data object ApplyOptimizations : WebViewCommand
     data object ClearCache : WebViewCommand
     data object ClearCookiesAndLogout : WebViewCommand
+    data class SyncPreloader(val batchNumber: Int, val batchSize: Int, val active: Boolean) : WebViewCommand
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -70,9 +74,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedDestination = MutableStateFlow(AppDestination.SHORTS)
     val selectedDestination: StateFlow<AppDestination> = _selectedDestination.asStateFlow()
 
+    private val batchTracker = PreloadBatchTracker(DEFAULT_PRELOAD_BATCH_SIZE)
+
     private val _session = MutableStateFlow(
         SessionMetrics(
             isOffline = !isNetworkConnected(application),
+            isOnWifi = isWifiConnected(application),
             isYouTubeSignedIn = ShortsUrlPolicy.hasActiveYouTubeSession(),
         ),
     )
@@ -93,6 +100,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         refreshCacheSize()
         refreshYouTubeSessionStatus()
+        viewModelScope.launch {
+            preferences.collect { prefs ->
+                batchTracker.updateBatchSize(prefs.preloadBatchSize)
+                val snap = batchTracker.snapshot()
+                val onWifi = isWifiConnected(getApplication())
+                val pausedForCellular = prefs.preloadEnabled && prefs.preloadWifiOnly && !onWifi
+                _session.update {
+                    it.copy(
+                        isOnWifi = onWifi,
+                        preload = it.preload.copy(
+                            batchNumber = snap.batchNumber,
+                            batchSize = prefs.preloadBatchSize,
+                            positionInBatch = snap.positionInBatch,
+                            totalWatchedInSession = snap.totalWatched,
+                            pausedForCellular = pausedForCellular,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     fun selectDestination(destination: AppDestination) {
@@ -118,6 +145,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val videoId = ShortsUrlPolicy.extractShortId(url)
         val isAuth = ShortsUrlPolicy.isAuthUrl(url)
         val signedIn = ShortsUrlPolicy.hasActiveYouTubeSession()
+        val onWifi = isWifiConnected(getApplication())
+        val prefs = preferences.value
+        val pausedForCellular = prefs.preloadEnabled && prefs.preloadWifiOnly && !onWifi
+
+        var updatedBatch = batchTracker.snapshot()
+        if (videoId != null && !isAuth) {
+            batchTracker.updateBatchSize(prefs.preloadBatchSize)
+            updatedBatch = batchTracker.onVideoVisited(videoId)
+            val canonical = ShortsUrlPolicy.normalizeShortUrl(url)
+            viewModelScope.launch {
+                shortRepository.recordWatch(videoId, canonical, titleHint)
+            }
+        }
+
         _session.update {
             it.copy(
                 currentUrl = url,
@@ -126,13 +167,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isOnAuthPage = isAuth,
                 isYouTubeSignedIn = signedIn,
                 isOffline = !isNetworkConnected(getApplication()),
+                isOnWifi = onWifi,
+                preload = it.preload.copy(
+                    batchNumber = updatedBatch.batchNumber,
+                    batchSize = updatedBatch.batchSize,
+                    positionInBatch = updatedBatch.positionInBatch,
+                    totalWatchedInSession = updatedBatch.totalWatched,
+                    preparedInBatch = if (updatedBatch.rolloverTriggered) 0 else it.preload.preparedInBatch,
+                    discoveredInBatch = if (updatedBatch.rolloverTriggered) 0 else it.preload.discoveredInBatch,
+                    isPreparing = if (updatedBatch.rolloverTriggered) prefs.preloadEnabled && !pausedForCellular else it.preload.isPreparing,
+                    pausedForCellular = pausedForCellular,
+                ),
             )
         }
-        if (videoId != null) {
-            val canonical = ShortsUrlPolicy.normalizeShortUrl(url)
-            viewModelScope.launch {
-                shortRepository.recordWatch(videoId, canonical, titleHint)
-            }
+
+        if (updatedBatch.rolloverTriggered && prefs.preloadEnabled && !pausedForCellular) {
+            _webViewCommands.tryEmit(
+                WebViewCommand.SyncPreloader(
+                    batchNumber = updatedBatch.batchNumber,
+                    batchSize = updatedBatch.batchSize,
+                    active = true,
+                ),
+            )
+            _snackbarMessages.tryEmit(
+                "Batch #${updatedBatch.batchNumber}: menyiapkan ${updatedBatch.batchSize} Short berikutnya",
+            )
+        }
+    }
+
+    fun onPreloadStatusReported(
+        batchNumber: Int,
+        prepared: Int,
+        discovered: Int,
+        isPreparing: Boolean,
+    ) {
+        val prefs = preferences.value
+        val onWifi = isWifiConnected(getApplication())
+        val pausedForCellular = prefs.preloadEnabled && prefs.preloadWifiOnly && !onWifi
+        _session.update {
+            it.copy(
+                isOnWifi = onWifi,
+                preload = it.preload.copy(
+                    batchNumber = batchNumber.coerceAtLeast(it.preload.batchNumber),
+                    batchSize = prefs.preloadBatchSize,
+                    preparedInBatch = prepared.coerceIn(0, prefs.preloadBatchSize),
+                    discoveredInBatch = discovered.coerceIn(0, prefs.preloadBatchSize),
+                    isPreparing = isPreparing && !pausedForCellular,
+                    pausedForCellular = pausedForCellular,
+                ),
+            )
         }
     }
 
@@ -278,6 +361,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPreloadEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setPreloadEnabled(enabled)
+            val snap = batchTracker.snapshot()
+            val canRun = enabled && !(preferences.value.preloadWifiOnly && !isWifiConnected(getApplication()))
+            _webViewCommands.tryEmit(WebViewCommand.SyncPreloader(snap.batchNumber, snap.batchSize, canRun))
+        }
+    }
+
+    fun setPreloadBatchSize(size: Int) {
+        viewModelScope.launch {
+            val safe = size.coerceIn(3, 15)
+            batchTracker.updateBatchSize(safe)
+            prefsRepository.setPreloadBatchSize(safe)
+            val snap = batchTracker.snapshot()
+            val canRun = preferences.value.preloadEnabled &&
+                !(preferences.value.preloadWifiOnly && !isWifiConnected(getApplication()))
+            _webViewCommands.tryEmit(WebViewCommand.SyncPreloader(snap.batchNumber, safe, canRun))
+            _snackbarMessages.tryEmit("Ukuran batch preload diatur ke $safe video")
+        }
+    }
+
+    fun setPreloadWifiOnly(wifiOnly: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setPreloadWifiOnly(wifiOnly)
+            val snap = batchTracker.snapshot()
+            val canRun = preferences.value.preloadEnabled && !(wifiOnly && !isWifiConnected(getApplication()))
+            _webViewCommands.tryEmit(WebViewCommand.SyncPreloader(snap.batchNumber, snap.batchSize, canRun))
+        }
+    }
+
+    fun triggerNextPreloadBatch() {
+        val prefs = preferences.value
+        if (!prefs.preloadEnabled) {
+            _snackbarMessages.tryEmit("Aktifkan Batch Preload terlebih dahulu.")
+            return
+        }
+        val onWifi = isWifiConnected(getApplication())
+        if (prefs.preloadWifiOnly && !onWifi) {
+            _snackbarMessages.tryEmit("Preload dijeda karena mode Hanya Wi-Fi aktif.")
+            return
+        }
+        val next = batchTracker.triggerManualNextBatch()
+        _session.update {
+            it.copy(
+                preload = PreloadState(
+                    batchNumber = next.batchNumber,
+                    batchSize = next.batchSize,
+                    positionInBatch = 0,
+                    preparedInBatch = 0,
+                    discoveredInBatch = 0,
+                    totalWatchedInSession = next.totalWatched,
+                    isPreparing = true,
+                    pausedForCellular = false,
+                ),
+            )
+        }
+        _webViewCommands.tryEmit(WebViewCommand.SyncPreloader(next.batchNumber, next.batchSize, true))
+        _snackbarMessages.tryEmit("Menyiapkan batch #${next.batchNumber} (${next.batchSize} video berikutnya)")
+    }
+
+    fun shouldRunPreloaderNow(): Boolean {
+        val prefs = preferences.value
+        if (!prefs.preloadEnabled) return false
+        if (prefs.preloadWifiOnly && !isWifiConnected(getApplication())) return false
+        return true
+    }
+
     fun onGoogleAccountPicked(email: String) {
         viewModelScope.launch {
             prefsRepository.setSelectedGoogleEmail(email)
@@ -343,6 +494,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val network = cm.activeNetwork ?: return false
         val capabilities = cm.getNetworkCapabilities(network) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun isWifiConnected(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val network = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     override fun onCleared() {

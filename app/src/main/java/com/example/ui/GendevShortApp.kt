@@ -232,6 +232,7 @@ fun GendevShortApp(viewModel: MainViewModel) {
                         onTitleExtracted = viewModel::onWebViewTitleExtracted,
                         onRequestBlocked = viewModel::onRequestBlocked,
                         onNonShortIntercepted = viewModel::onNonShortLinkIntercepted,
+                        onPreloadStatusReported = viewModel::onPreloadStatusReported,
                         onToggleBookmark = viewModel::toggleCurrentBookmark,
                         onOpenShortsFeed = viewModel::openShortsFeed,
                         onReload = viewModel::reloadShorts,
@@ -269,6 +270,10 @@ fun GendevShortApp(viewModel: MainViewModel) {
                                     onToggleBlockTrackers = viewModel::setBlockAdsAndTrackers,
                                     onToggleHideClutter = viewModel::setHideClutter,
                                     onToggleAutoLoop = viewModel::setAutoLoop,
+                                    onTogglePreloadEnabled = viewModel::setPreloadEnabled,
+                                    onSelectPreloadBatchSize = viewModel::setPreloadBatchSize,
+                                    onTogglePreloadWifiOnly = viewModel::setPreloadWifiOnly,
+                                    onTriggerNextPreloadBatch = viewModel::triggerNextPreloadBatch,
                                     onClearCache = viewModel::clearWebViewCache,
                                     onResetStats = viewModel::resetDataSaverStats,
                                 )
