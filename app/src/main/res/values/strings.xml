@@ -1,0 +1,112 @@
+<resources>
+    <string name="app_name">Gendev Short</string>
+
+    <!-- Navigation -->
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_saved">Simpan</string>
+    <string name="nav_data_saver">Hemat</string>
+    <string name="nav_account">Akun</string>
+
+    <!-- Shorts screen -->
+    <string name="shorts_loading">Memuat Shorts…</string>
+    <string name="shorts_reloading">Menyegarkan feed…</string>
+    <string name="shorts_mode_normal">Normal</string>
+    <string name="shorts_mode_balanced">Hemat Data</string>
+    <string name="shorts_mode_extreme">Ultra Hemat</string>
+    <string name="shorts_action_bookmark">Simpan Short</string>
+    <string name="shorts_action_bookmarked">Tersimpan</string>
+    <string name="shorts_action_reload">Muat Ulang</string>
+    <string name="shorts_action_share">Bagikan</string>
+    <string name="shorts_action_open_external">Buka di Browser</string>
+    <string name="shorts_action_prev">Short Sebelumnya</string>
+    <string name="shorts_action_next">Short Berikutnya</string>
+    <string name="shorts_action_home">Feed Shorts</string>
+    <string name="shorts_locked_notice">Gendev Short fokus hanya pada video Shorts.</string>
+    <string name="shorts_open_video_prompt">Video ini bukan Short. Buka di browser?</string>
+    <string name="shorts_open_button">Buka</string>
+    <string name="shorts_bookmark_added">Short disimpan ke daftar lokal</string>
+    <string name="shorts_bookmark_removed">Short dihapus dari simpanan</string>
+    <string name="shorts_offline_title">Tidak ada koneksi</string>
+    <string name="shorts_offline_desc">Periksa Wi-Fi atau data seluler kamu, lalu coba muat ulang.</string>
+    <string name="shorts_retry">Coba Lagi</string>
+    <string name="shorts_controls_expand">Tampilkan kontrol</string>
+    <string name="shorts_controls_collapse">Sembunyikan kontrol</string>
+    <string name="shorts_badge_saved_format">%1$d diblokir</string>
+    <string name="shorts_share_chooser">Bagikan YouTube Short</string>
+    <string name="shorts_link_copied">Tautan Short disalin</string>
+
+    <!-- Saved & History -->
+    <string name="saved_title">Tersimpan &amp; Riwayat</string>
+    <string name="saved_tab_bookmarks">Bookmark</string>
+    <string name="saved_tab_history">Riwayat</string>
+    <string name="saved_empty_bookmarks_title">Belum ada Short tersimpan</string>
+    <string name="saved_empty_bookmarks_desc">Ketuk ikon bookmark saat menonton untuk menyimpan Short favorit secara offline.</string>
+    <string name="saved_empty_history_title">Riwayat masih kosong</string>
+    <string name="saved_empty_history_desc">Short yang kamu tonton akan muncul di sini supaya mudah dibuka lagi.</string>
+    <string name="saved_clear_history">Hapus Riwayat</string>
+    <string name="saved_clear_confirm_title">Hapus semua riwayat?</string>
+    <string name="saved_clear_confirm_desc">Tindakan ini menghapus daftar riwayat tontonan lokal. Bookmark tidak ikut terhapus.</string>
+    <string name="saved_cancel">Batal</string>
+    <string name="saved_delete">Hapus</string>
+    <string name="saved_open_short">Putar Short</string>
+    <string name="saved_search_hint">Cari judul atau ID Short…</string>
+
+    <!-- Data Saver -->
+    <string name="saver_title">Mode Hemat Data</string>
+    <string name="saver_subtitle">Muat cepat, pangkas pelacak, dan tekan kuota seluler.</string>
+    <string name="saver_stat_session">Sesi Ini</string>
+    <string name="saver_stat_total">Total Hemat</string>
+    <string name="saver_stat_blocked">Request Diblokir</string>
+    <string name="saver_mode_section">Profil Jaringan</string>
+    <string name="saver_normal_desc">Kualitas penuh, hanya menghapus tab non-Shorts.</string>
+    <string name="saver_balanced_desc">Direkomendasikan. Blokir iklan/pelacak, cache aktif, tampilan ringan.</string>
+    <string name="saver_extreme_desc">Hemat maksimal. Batasi gambar non-esensial &amp; muat aset paling ringan.</string>
+    <string name="saver_options_section">Optimasi Tambahan</string>
+    <string name="saver_opt_block_trackers">Blokir Pelacak &amp; Analitik</string>
+    <string name="saver_opt_block_trackers_desc">Hentikan request log, telemetry, dan skrip iklan berat.</string>
+    <string name="saver_opt_hide_clutter">Sembunyikan Elemen Berat</string>
+    <string name="saver_opt_hide_clutter_desc">Sembunyikan tab beranda, banner promosi, dan saran non-Shorts.</string>
+    <string name="saver_opt_auto_loop">Putar Ulang Otomatis</string>
+    <string name="saver_opt_auto_loop_desc">Jaga fokus pemutaran di halaman Short saat ini.</string>
+    <string name="saver_cache_section">Penyimpanan &amp; Cache</string>
+    <string name="saver_cache_clear">Bersihkan Cache WebView</string>
+    <string name="saver_cache_cleared">Cache dibersihkan</string>
+    <string name="saver_cache_size_label">Ukuran cache saat ini</string>
+    <string name="saver_reset_stats">Reset Statistik</string>
+    <string name="saver_stats_reset">Statistik hemat data direset</string>
+
+    <!-- Account -->
+    <string name="account_title">Akun Google</string>
+    <string name="account_banner_title">Gendev Short</string>
+    <string name="account_banner_sub">Ringan • Cepat • Khusus YouTube Shorts</string>
+    <string name="account_status_signed_in">Sesi YouTube Aktif</string>
+    <string name="account_status_signed_out">Belum Login YouTube</string>
+    <string name="account_status_hint_signed_in">Login tersimpan dengan cookie lokal yang aman di perangkat ini.</string>
+    <string name="account_status_hint_signed_out">Pilih akun Google yang ada di HP untuk mempercepat login ke YouTube Shorts.</string>
+    <string name="account_device_section">Akun Google di HP</string>
+    <string name="account_pick_device">Pilih Akun Google di HP</string>
+    <string name="account_selected_label">Akun terpilih</string>
+    <string name="account_none_selected">Belum ada akun dipilih</string>
+    <string name="account_login_youtube">Login YouTube dengan Akun Ini</string>
+    <string name="account_login_fallback">Buka Halaman Login Google</string>
+    <string name="account_logout">Keluar &amp; Hapus Sesi</string>
+    <string name="account_logout_confirm_title">Keluar dari sesi Google?</string>
+    <string name="account_logout_confirm_desc">Semua cookie login YouTube dan akun terpilih akan dihapus dari aplikasi.</string>
+    <string name="account_logout_done">Sesi akun berhasil dibersihkan</string>
+    <string name="account_no_picker">Pemilih akun Google tidak tersedia di perangkat ini</string>
+    <string name="account_picker_failed">Gagal memilih akun Google</string>
+    <string name="account_theme_section">Tampilan Material 3</string>
+    <string name="theme_system">Ikuti Sistem</string>
+    <string name="theme_dark">Gelap OLED</string>
+    <string name="theme_light">Terang</string>
+    <string name="account_about_section">Tentang Aplikasi</string>
+    <string name="account_about_engine">Mesin: Native Android WebView Optimized</string>
+    <string name="account_about_version_format">Versi %1$s (Build %2$d)</string>
+    <string name="account_about_note">Dibangun ringan dengan Kotlin, Jetpack Compose, Material 3, Room, dan DataStore.</string>
+
+    <!-- Accessibility descriptions -->
+    <string name="cd_banner_art">Ilustrasi header Gendev Short</string>
+    <string name="cd_empty_shorts_art">Ilustrasi daftar Short kosong</string>
+    <string name="cd_data_saver_icon">Ikon hemat data</string>
+    <string name="cd_clear_search">Bersihkan pencarian</string>
+</resources>

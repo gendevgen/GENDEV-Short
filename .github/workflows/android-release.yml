@@ -1,0 +1,274 @@
+name: Android Build & Release (Gendev Short)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: GendevShort
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  GRADLE_VERSION: "9.3.1"
+
+jobs:
+  build-and-release:
+    name: Build Release & Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute automatic version & unique Git tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --force || true
+
+          if [ -f VERSION ]; then
+            BASE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          else
+            BASE_VERSION="1.0.0"
+          fi
+          BASE_VERSION="${BASE_VERSION#v}"
+
+          LAST_BUILD=$(git tag -l "v${BASE_VERSION}-build.*" \
+            | sed -E "s/^v${BASE_VERSION}-build\.([0-9]+)$/\1/" \
+            | grep -E '^[0-9]+$' \
+            | sort -n \
+            | tail -n 1 || true)
+
+          if [ -z "${LAST_BUILD:-}" ]; then
+            NEXT_NUM=1
+          else
+            NEXT_NUM=$((10#$LAST_BUILD + 1))
+          fi
+
+          # Ensure tag is strictly unique even if a manual tag exists
+          while true; do
+            BUILD_PADDED=$(printf "%03d" "$NEXT_NUM")
+            TAG="v${BASE_VERSION}-build.${BUILD_PADDED}"
+            if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              break
+            fi
+            NEXT_NUM=$((NEXT_NUM + 1))
+          done
+
+          VERSION_NAME="${BASE_VERSION}-build.${BUILD_PADDED}"
+          VERSION_CODE="$NEXT_NUM"
+
+          echo "base_version=${BASE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_padded=${BUILD_PADDED}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          echo "Resolved version: ${TAG} (versionCode=${VERSION_CODE})"
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure pre-installed Android SDK & accept licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/licenses"
+          cat > "$ANDROID_HOME/licenses/android-sdk-license" <<'EOF'
+          24333f8a63b6825ea9c5514f83c2829b004d1fee
+          8933bad161af4178b1185d1a37fbf41ea5269c55
+          d56f5187479451eabf01fb78af6dfcb131a6481e
+          EOF
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null || true
+          elif [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          fi
+
+      - name: Set up Gradle matching wrapper version
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Prepare signing keystores (with non-production fallback)
+        id: signing
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          # Ensure debug.keystore is available
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ] && [ -n "${SIGNING_STORE_PASSWORD:-}" ] && [ -n "${SIGNING_KEY_PASSWORD:-}" ]; then
+            echo "Using production signing keystore from GitHub Secrets."
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            echo "STORE_PASSWORD=${SIGNING_STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${SIGNING_KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "signing_mode=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets missing — generating non-production fallback my-upload-key.jks."
+            FALLBACK_PASS="gendev-fallback-change-me"
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -storepass "$FALLBACK_PASS" \
+              -alias upload \
+              -keypass "$FALLBACK_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -dname "CN=Gendev Short CI Fallback,OU=CI,O=Gendev,C=ID"
+            echo "STORE_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "signing_mode=fallback-ci-only" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          gradle :app:testDebugUnitTest \
+            -PappVersionCode=${{ steps.version.outputs.version_code }} \
+            -PappVersionName=${{ steps.version.outputs.version_name }} \
+            --no-daemon --stacktrace
+
+      - name: Build Debug & Release APKs
+        shell: bash
+        run: |
+          gradle :app:assembleDebug :app:assembleRelease \
+            -PappVersionCode=${{ steps.version.outputs.version_code }} \
+            -PappVersionName=${{ steps.version.outputs.version_name }} \
+            --no-daemon --stacktrace
+
+      - name: Package artifacts & SHA-256 checksums
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          TAG="${{ steps.version.outputs.tag }}"
+          RELEASE_SRC="app/build/outputs/apk/release/app-release.apk"
+          DEBUG_SRC="app/build/outputs/apk/debug/app-debug.apk"
+
+          test -f "$RELEASE_SRC"
+          test -f "$DEBUG_SRC"
+
+          RELEASE_APK="dist/${APP_NAME}-${TAG}-release.apk"
+          DEBUG_APK="dist/${APP_NAME}-${TAG}-debug.apk"
+
+          cp "$RELEASE_SRC" "$RELEASE_APK"
+          cp "$DEBUG_SRC" "$DEBUG_APK"
+
+          (
+            cd dist
+            sha256sum "${APP_NAME}-${TAG}-release.apk" > "${APP_NAME}-${TAG}-release.apk.sha256"
+            sha256sum "${APP_NAME}-${TAG}-debug.apk" > "${APP_NAME}-${TAG}-debug.apk.sha256"
+            sha256sum *.apk > "checksums-sha256-${TAG}.txt"
+          )
+
+          ls -lh dist/
+          cat "dist/checksums-sha256-${TAG}.txt"
+
+      - name: Upload APKs & checksums as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-${{ steps.version.outputs.tag }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create & push unique Git tag
+        id: git_tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::warning::Tag ${TAG} already exists locally; skipping duplicate creation."
+          else
+            git tag -a "$TAG" -m "Release ${TAG} (build ${{ steps.version.outputs.build_padded }})"
+            git push origin "$TAG"
+          fi
+
+      - name: Generate release notes
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${TAG}$" | head -n 1 || true)
+          {
+            echo "## Gendev Short ${TAG}"
+            echo ""
+            echo "- **Versi**: \`${{ steps.version.outputs.version_name }}\`"
+            echo "- **Build Number**: \`${{ steps.version.outputs.build_padded }}\` (\`versionCode=${{ steps.version.outputs.version_code }}\`)"
+            echo "- **Signing Mode**: \`${{ steps.signing.outputs.signing_mode }}\`"
+            echo "- **Commit**: \`${GITHUB_SHA::7}\`"
+            echo ""
+            if [ "${{ steps.signing.outputs.signing_mode }}" != "production" ]; then
+              echo "> **Catatan**: APK release ini ditandatangani menggunakan keystore fallback CI (bukan identitas signing produksi). Tambahkan secrets \`SIGNING_KEYSTORE_BASE64\`, \`SIGNING_STORE_PASSWORD\`, dan \`SIGNING_KEY_PASSWORD\` untuk signing produksi."
+              echo ""
+            fi
+            echo "### Perubahan"
+            if [ -n "${PREV_TAG:-}" ]; then
+              git log "${PREV_TAG}..HEAD" --pretty=format:"- %s (%h)" -n 20 || true
+            else
+              git log --pretty=format:"- %s (%h)" -n 10 || true
+            fi
+            echo ""
+            echo ""
+            echo "### Checksum SHA-256"
+            echo '```'
+            cat "dist/checksums-sha256-${TAG}.txt"
+            echo '```'
+          } > release_notes.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Gendev Short ${{ steps.version.outputs.tag }}"
+          body_path: release_notes.md
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.apk
+            dist/*.sha256
+            dist/checksums-sha256-*.txt

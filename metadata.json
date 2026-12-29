@@ -1,0 +1,6 @@
+{
+  "name": "Gendev Short",
+  "description": "Aplikasi YouTube Shorts ringan, cepat, hemat data dengan tema Material 3 dan login akun Google di perangkat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
